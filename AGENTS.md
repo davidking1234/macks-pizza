@@ -303,6 +303,9 @@ Services:
   command says the database is not there, run the script again:
   `CLAUDE_CODE_REMOTE=true .claude/hooks/session-start.sh`. A session needs
   only this repository: no keys, no Supabase or Vercel access, no Mac.
+- `.claude/settings.json` lets the everyday commands below (npm, the tests,
+  the local database, git commit and push) run without asking. The owner
+  approved that list; a forced push still asks. Do not widen it without him.
 - `npm run dev`: local server. Outside a cloud session it needs a database:
   `service postgresql start`, then
   `export DATABASE_URL=postgres://postgres:postgres@localhost:5432/macks_dev`,
