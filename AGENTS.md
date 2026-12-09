@@ -259,6 +259,11 @@ Services:
 - Opening hours are two-way with Square (`src/server/square-hours.ts`): saved
   hours are sent to Square, Square's are pulled in, and a failed send is
   remembered and retried. Sending only happens with Square keys present.
+- `/api/health` says whether the site can reach its database and, if not,
+  what kind of problem it is (wrong password, unreachable address, placeholder
+  left in). It never sends the address, a name or the password. Vercel has no
+  IPv6, so the address must be Supabase's Shared pooler in Transaction mode
+  (`...pooler.supabase.com:6543`), not the direct or dedicated pooler one.
 - A new member of staff must choose their own password at first sign-in;
   changing a password signs out that person's other devices. A customer who
   forgot theirs gets an emailed link (`requestPasswordReset`, `resetPassword`
