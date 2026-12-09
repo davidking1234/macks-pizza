@@ -1,16 +1,19 @@
 import { db } from "@/server/db";
-import { ApiError } from "@/server/errors";
-import { checkLimit, noteAttempt } from "@/server/limits";
+import { countAttempt } from "@/server/limits";
 import { placeInPersonOrder } from "@/server/orders";
-import { clientIp, currentCustomer, readJson, route } from "@/server/request";
+import { clientIp, currentCustomer, readJson, route, siteOrigin } from "@/server/request";
 
 /** Places an order from a phone at a table (mode "dineIn") or the counter ("walkIn"). */
 export const POST = route(async (request) => {
   const body = await readJson(request);
   const customer = await currentCustomer();
-  const key = `card:${await clientIp()}`;
-  await checkLimit(db(), key, 6, 30, "Too many declined cards. Please order with our staff.");
-  return placeInPersonOrder(db(), {
+  const sql = db();
+  // Guests on the restaurant's wifi share one address, so its limit is roomy;
+  // one table sending order after order is what gets stopped.
+  const slow = "Too many orders from here in a few minutes. Please order with our staff.";
+  await countAttempt(sql, `table-ip:${await clientIp()}`, 40, 10, slow);
+  await countAttempt(sql, `table:${body.mode === "walkIn" ? "counter" : String(body.table ?? "").toLowerCase().slice(0, 8)}`, body.mode === "walkIn" ? 30 : 8, 10, slow);
+  return placeInPersonOrder(sql, {
     mode: body.mode === "walkIn" ? "walkIn" : "dineIn",
     table: body.table,
     items: body.items,
@@ -21,9 +24,6 @@ export const POST = route(async (request) => {
     sourceId: body.sourceId,
     idempotencyKey: body.idempotencyKey,
     customerId: customer?.id,
-    origin: new URL(request.url).origin,
-  }).catch(async (error) => {
-    if (error instanceof ApiError && error.status === 402) await noteAttempt(db(), key);
-    throw error;
+    origin: siteOrigin(request),
   });
 });

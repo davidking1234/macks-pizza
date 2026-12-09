@@ -1,16 +1,17 @@
+import { after } from "next/server";
 import { db } from "@/server/db";
-import { ApiError } from "@/server/errors";
-import { checkLimit, noteAttempt } from "@/server/limits";
-import { placeOnlineOrder } from "@/server/orders";
-import { clientIp, currentCustomer, readJson, route } from "@/server/request";
+import { countAttempt } from "@/server/limits";
+import { placeOnlineOrder, settleHeldOrders } from "@/server/orders";
+import { clientIp, currentCustomer, readJson, route, siteOrigin } from "@/server/request";
 
 /** Places an online pickup order and charges the card. */
 export const POST = route(async (request) => {
   const body = await readJson(request);
   const customer = await currentCustomer();
-  // A handful of declined cards from one address is enough: stop there.
-  const key = `card:${await clientIp()}`;
-  await checkLimit(db(), key, 6, 30, "Too many declined cards. Please call us to order, or try again in half an hour.");
+  // Every go at paying counts, so the checkout cannot be used to try out stolen cards.
+  await countAttempt(db(), `card:${await clientIp()}`, 15, 30, "Too many tries at paying from here. Please call us to order, or try again in half an hour.");
+  // Afterwards, tidy up any earlier checkout that never got a clear answer from the card company.
+  after(() => settleHeldOrders(db()).catch((error) => console.error("Could not settle held orders", error)));
   return placeOnlineOrder(db(), {
     items: body.items,
     date: body.date,
@@ -22,9 +23,6 @@ export const POST = route(async (request) => {
     sourceId: body.sourceId,
     idempotencyKey: body.idempotencyKey,
     customerId: customer?.id,
-    origin: new URL(request.url).origin,
-  }).catch(async (error) => {
-    if (error instanceof ApiError && error.status === 402) await noteAttempt(db(), key);
-    throw error;
+    origin: siteOrigin(request),
   });
 });

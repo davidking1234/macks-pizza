@@ -41,10 +41,18 @@ export function newCode(length = 8): string {
   return code;
 }
 
-/** A readable starting passcode such as "olive-4821-crust". */
+const passcodeWords = [
+  "olive", "crust", "basil", "oven", "slice", "harbor", "pier", "dune", "gull", "tide", "sauce", "dough", "anchor", "beach", "shell", "wave",
+  "sand", "boat", "sail", "crab", "clam", "garlic", "pepper", "tomato", "onion", "cheese", "flour", "peel", "stone", "bridge", "marsh", "heron",
+];
+
+/**
+ * A readable starting passcode such as "olive-4821-crust-heron". About 300
+ * million possibilities, which matters for the kitchen login: it keeps its
+ * passcode as its password.
+ */
 export function newPasscode(): string {
-  const words = ["olive", "crust", "basil", "oven", "slice", "harbor", "pier", "dune", "gull", "tide", "sauce", "dough"];
-  const pick = () => words[randomBytes(1)[0] % words.length];
+  const pick = () => passcodeWords[randomBytes(1)[0] % passcodeWords.length];
   const digits = String(1000 + (randomBytes(2).readUInt16BE() % 9000));
-  return `${pick()}-${digits}-${pick()}`;
+  return `${pick()}-${digits}-${pick()}-${pick()}`;
 }

@@ -8,6 +8,7 @@ import { after, connection } from "next/server";
 import { customerFromToken, roleAtLeast, staffFromToken, type CustomerUser, type Role, type StaffUser } from "./auth";
 import { db, hasDatabase } from "./db";
 import { emailSending, sendWaitingEmails } from "./email-send";
+import { siteUrl } from "@/lib/site-url";
 import { ApiError, bad } from "./errors";
 
 export const STAFF_COOKIE = "macks_staff";
@@ -40,6 +41,14 @@ export function route<Context = unknown>(handler: Handler<Context>) {
       return Response.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });
     }
   };
+}
+
+/**
+ * Where this site lives, for the links in emails. The address set for the
+ * site wins; otherwise it is wherever the request came in.
+ */
+export function siteOrigin(request: Request): string {
+  return process.env.NEXT_PUBLIC_SITE_URL ? siteUrl() : new URL(request.url).origin;
 }
 
 /** After the answer is sent, send any emails waiting to go out (when the email service is connected). */
@@ -107,9 +116,13 @@ export async function currentStaff(): Promise<StaffUser | null> {
 }
 
 /** The signed-in member of staff, who must hold at least this role. */
-export async function requireStaff(needed: Role = "employee"): Promise<StaffUser> {
+export async function requireStaff(needed: Role = "employee", options: { beforePasswordChange?: boolean } = {}): Promise<StaffUser> {
   const user = await currentStaff();
   if (!user) throw new ApiError(401, "Please sign in.");
+  // A starting passcode only lets its owner choose a password, nothing else.
+  if (user.mustChangePassword && !options.beforePasswordChange) {
+    throw new ApiError(403, "Please choose your own password first.", { mustChangePassword: true });
+  }
   if (!roleAtLeast(user.role, needed)) {
     throw new ApiError(403, needed === "admin" ? "Only an admin can do that." : "Only a manager or admin can do that.");
   }

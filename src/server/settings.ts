@@ -1,5 +1,5 @@
 import { checkSettings, mergeSettings, settingsAllowed, SettingsProblem, type Settings, type SettingsRole } from "@/lib/settings";
-import type { Db } from "./db";
+import type { Db, Sql } from "./db";
 import { ApiError, bad } from "./errors";
 
 export async function getSettings(sql: Db): Promise<Settings> {
@@ -7,11 +7,20 @@ export async function getSettings(sql: Db): Promise<Settings> {
   return mergeSettings(row?.data);
 }
 
-/** Saves the given settings over what is stored and returns the result. */
+/**
+ * Saves the given settings over what is stored and returns the result. The
+ * row is locked while it is read and written, so two people saving different
+ * settings at the same moment both keep their change.
+ */
 export async function updateSettings(sql: Db, changes: Partial<Settings>): Promise<Settings> {
-  const next = mergeSettings({ ...(await getSettings(sql)), ...changes });
-  await sql`update settings set data = ${sql.json(next as never)}, updated_at = now()`;
-  return next;
+  const save = async (tx: Db): Promise<Settings> => {
+    const [row] = await tx<{ data: unknown }[]>`select data from settings for update`;
+    const next = mergeSettings({ ...mergeSettings(row?.data), ...changes });
+    await tx`update settings set data = ${tx.json(next as never)}, updated_at = now()`;
+    return next;
+  };
+  // Already inside a transaction: use it. Otherwise open one for the lock.
+  return "begin" in sql ? ((sql as Sql).begin((tx) => save(tx)) as Promise<Settings>) : save(sql);
 }
 
 /** Saves settings sent from a staff screen, if this role may change them. */

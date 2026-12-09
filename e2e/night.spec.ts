@@ -91,6 +91,8 @@ test("the customer is sent a confirmation", async () => {
   expect(email, "confirmation for pat@example.com").toBeTruthy();
   expect(email!.body).toContain("7:00");
   expect(email!.body).toContain(pat.code);
+  // Staff can read the email, but not the private key in the customer's link.
+  expect(email!.body).not.toContain(pat.token);
 });
 
 test("the order shows on the kitchen board, marked paid online", async () => {
@@ -104,10 +106,10 @@ test("the order shows on the kitchen board, marked paid online", async () => {
 test("tapping the same card twice does not order twice", async () => {
   const body = orderBody({ name: "Dana Double", email: "dana@example.com", block: at(19, 30) });
   const first = await call<Placed>(guest.request, "/api/order", body);
-  // The second tap is turned away and pointed at the order already placed.
-  const response = await guest.request.post("/api/order", { data: body });
-  expect(response.status()).toBe(409);
-  expect(((await response.json()) as { code: string }).code).toBe(first.code);
+  // The second tap gets the same order back, not a second one.
+  const second = await call<Placed>(guest.request, "/api/order", body);
+  expect(second.code).toBe(first.code);
+  expect(second.token).toBe(first.token);
   await expect(orderOnBoard("Dana Double")).toHaveCount(1);
 });
 

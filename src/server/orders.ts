@@ -19,20 +19,22 @@ import {
 import { priceItem } from "@/lib/pricing";
 import { hoursOn, pickupWindow, timingFor, type Settings } from "@/lib/settings";
 import { parseOrder, toShorthand } from "@/lib/shorthand";
-import { addDays, isDay, restaurantTime } from "@/lib/time";
+import { addDays, daysBetween, isDay, restaurantTime } from "@/lib/time";
 import { cleanEmail, cleanName, cleanPhone } from "./auth";
 import { now as clockNow, type Now } from "./clock";
 import type { Db, Sql, Tx } from "./db";
 import { cancelledEmail, confirmationEmail, saveEmail, type EmailOrder } from "./emails";
 import { ApiError, bad } from "./errors";
-import { hashToken, newCode, newToken } from "./passwords";
-import { charge, paymentMode, refund, type ChargeLine, type ChargeResult } from "./payments";
+import { hashToken, newCode } from "./passwords";
+import { charge, findPayment, PaymentUnknown, paymentMode, refund, SquareUnreachable, type ChargeLine, type ChargeResult } from "./payments";
 import { getSettings } from "./settings";
 
 export const TABLES = ["b1", "b2", "b3", "b4", "t1", "t2", "t3", "t4", "c1", "c2", "c3", "c4", "o1", "o2", "o3", "o4"];
 
 /** An online order holds its time this long while the card is charged. */
 const HOLD_MINUTES = 10;
+/** A hold whose charge got no clear answer is looked into after this long. */
+const SETTLE_MINUTES = 15;
 
 // Reading
 
@@ -348,14 +350,142 @@ function chargeLines(items: OrderItem[]): ChargeLine[] {
 
 function idempotencyKey(value: unknown): string {
   const key = String(value ?? "");
-  if (!/^[A-Za-z0-9_-]{16,64}$/.test(key)) throw bad("The request could not be read. Please refresh the page and try again.");
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(key)) throw bad("The request could not be read. Please refresh the page and try again.");
   return key;
 }
 
-async function alreadyPlaced(sql: Db, key: string): Promise<{ id: string; code: string; status: OrderStatus } | undefined> {
-  const [row] = await sql<{ id: string; code: string; status: OrderStatus }[]>`
-    select id, code, status from orders where idempotency_key = ${key}`;
+/**
+ * The checkout page makes one long random key per order. Only the customer's
+ * browser knows it, so it is never stored: a hash of it marks the order (to
+ * spot the same request arriving twice), and the secret in the customer's
+ * order link is made from it, so a repeated request gets the same link.
+ */
+const storedKey = (key: string) => hashToken(`checkout:${key}`);
+const manageToken = (key: string) => hashToken(`manage:${key}`);
+
+interface EarlierOrder {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  kind: OrderKind;
+  service_date: string;
+  time_min: number;
+  subtotal_cents: number;
+  tip_cents: number;
+  charge_started_at: Date | null;
+}
+
+async function earlierOrder(sql: Db, stored: string): Promise<EarlierOrder | undefined> {
+  const [row] = await sql<EarlierOrder[]>`
+    select id, code, status, kind, service_date::text as service_date, time_min, subtotal_cents, tip_cents, charge_started_at
+    from orders where idempotency_key = ${stored}`;
   return row;
+}
+
+interface Held {
+  id: string;
+  code: string;
+  time: number;
+  movedToLaterBlock: boolean;
+  /** Set when an earlier try at charging this order was started. */
+  earlierTryAt?: Date;
+}
+
+/**
+ * What to do when an order with this checkout key is already there. An order
+ * that is in is simply answered again. One still on hold is picked up where
+ * it was left, as long as it is the same order.
+ */
+async function resume(
+  sql: Db,
+  earlier: EarlierOrder | undefined,
+  token: string,
+  same: { kind: OrderKind; date: string; subtotal: number; tip: number },
+): Promise<{ placed?: PlacedOrder; held?: Held }> {
+  if (!earlier) return {};
+  if (earlier.status !== "pending") {
+    return { placed: { code: earlier.code, token, time: earlier.time_min, date: earlier.service_date, movedToLaterBlock: false } };
+  }
+  const matches =
+    earlier.kind === same.kind && earlier.service_date === same.date && earlier.subtotal_cents === same.subtotal && earlier.tip_cents === same.tip;
+  if (matches) {
+    return { held: { id: earlier.id, code: earlier.code, time: earlier.time_min, movedToLaterBlock: false, earlierTryAt: earlier.charge_started_at ?? undefined } };
+  }
+  if (earlier.charge_started_at) {
+    throw new ApiError(409, "Your last payment is still being checked. Please wait a few minutes and try again, or call us at (609) 368-6224.");
+  }
+  await sql`delete from orders where id = ${earlier.id} and status = 'pending'`;
+  return {};
+}
+
+/**
+ * Charges the card for an order on hold. A clear "no" from the card company
+ * lets the hold go. No clear answer keeps it, so the same request sent again
+ * finishes the order without charging twice.
+ */
+async function chargeHeld(sql: Sql, held: Held, request: Parameters<typeof charge>[1], mode: ReturnType<typeof paymentMode>): Promise<ChargeResult> {
+  await sql`update orders set charge_started_at = coalesce(charge_started_at, now()) where id = ${held.id}`;
+  try {
+    return await charge(mode, { ...request, earlierTryAt: held.earlierTryAt });
+  } catch (error) {
+    const refused = error instanceof ApiError && !(error instanceof PaymentUnknown) && !(error instanceof SquareUnreachable);
+    if (refused) await sql`delete from orders where id = ${held.id} and status = 'pending'`;
+    throw error;
+  }
+}
+
+/**
+ * After the card is charged the held order must still be there. If it is
+ * not, and no finished order took its place, the money goes straight back.
+ */
+async function lostAfterCharge(sql: Sql, stored: string, token: string, held: Held, payment: ChargeResult, total: number, mode: ReturnType<typeof paymentMode>): Promise<PlacedOrder> {
+  const now = await earlierOrder(sql, stored);
+  if (now && now.status !== "pending") {
+    return { code: now.code, token, time: now.time_min, date: now.service_date, movedToLaterBlock: held.movedToLaterBlock };
+  }
+  try {
+    await refund(mode, { paymentId: payment.paymentId, amountCents: total, idempotencyKey: `orphan-${held.code}`, reason: "The order could not be saved" });
+    await logActivity(sql, "system", "refunded a payment whose order could not be saved", undefined, { code: held.code, amountCents: total });
+  } catch (error) {
+    await logActivity(sql, "system", "COULD NOT REFUND a payment whose order could not be saved", undefined, {
+      code: held.code,
+      amountCents: total,
+      paymentId: payment.paymentId,
+      error: String(error),
+    });
+    throw new ApiError(500, "Something went wrong saving your order after your card was charged. Please call us at (609) 368-6224 and we will put it right.");
+  }
+  throw new ApiError(500, "Something went wrong saving your order. Your card has been refunded. Please try again.");
+}
+
+/**
+ * Tidies up orders left on hold with their charge started and never
+ * finished (a lost connection, a crash). If the card company did take the
+ * money, it is refunded; then the hold is let go. Runs in the background.
+ */
+export async function settleHeldOrders(sql: Sql): Promise<number> {
+  const stale = await sql<{ id: string; code: string; total_cents: number; charge_started_at: Date }[]>`
+    select id, code, total_cents, charge_started_at from orders
+    where status = 'pending' and charge_started_at < now() - make_interval(mins => ${SETTLE_MINUTES})
+    order by charge_started_at limit 20`;
+  if (stale.length === 0) return 0;
+  const mode = paymentMode((await clockNow(sql)).practice);
+  let settled = 0;
+  for (const row of stale) {
+    try {
+      const payment = await findPayment(mode, row.code, row.charge_started_at);
+      if (payment) {
+        await refund(mode, { paymentId: payment.paymentId, amountCents: row.total_cents, idempotencyKey: `orphan-${row.code}`, reason: "Online order was not completed" });
+        await logActivity(sql, "system", "refunded a payment that had no order", undefined, { code: row.code, amountCents: row.total_cents });
+      }
+      await sql`delete from orders where id = ${row.id} and status = 'pending'`;
+      settled += 1;
+    } catch (error) {
+      // Leave it for the next round.
+      console.error("Could not settle a held order", row.code, error);
+    }
+  }
+  return settled;
 }
 
 /**
@@ -389,34 +519,41 @@ export async function placeOnlineOrder(sql: Sql, input: OnlineOrderInput): Promi
   const subtotal = lines.reduce((sum, line) => sum + line.price, 0);
   const tip = tipAmount(input.tipCents, subtotal);
   const key = idempotencyKey(input.idempotencyKey);
+  const stored = storedKey(key);
+  const token = manageToken(key);
   const mode = paymentMode(current.practice);
 
-  const earlier = await alreadyPlaced(sql, key);
-  if (earlier?.status === "open" || earlier?.status === "done") {
-    throw new ApiError(409, "This order has already been placed.", { code: earlier.code });
-  }
-  if (earlier) await sql`delete from orders where id = ${earlier.id} and status = 'pending'`;
+  const before = await resume(sql, await earlierOrder(sql, stored), token, { kind: "pickup", date, subtotal, tip });
+  if (before.placed) return before.placed;
 
-  const token = newToken();
   // Step 1: hold a time. The day's row is locked so two orders arriving at
   // the same moment cannot be given the same minute.
-  const held = await sql.begin(async (tx: Tx) => {
-    await tx`insert into day_state (service_date) values (${date}) on conflict do nothing`;
-    await tx`select 1 from day_state where service_date = ${date} for update`;
-    await tx`delete from orders where status = 'pending' and created_at < now() - make_interval(mins => ${HOLD_MINUTES})`;
-    const request = await pickupRequest(tx, date, pies, current, settings);
-    const assigned = request && assignPickupTime(block, request);
-    if (!assigned) return null;
-    const code = await newOrderCode(tx);
-    const [row] = await tx<{ id: string }[]>`
-      insert into orders (code, service_date, kind, source, time_min, name, phone, email, status, subtotal_cents, tip_cents,
-                          total_cents, customer_id, manage_token_hash, idempotency_key)
-      values (${code}, ${date}, 'pickup', 'online', ${assigned.time}, ${name}, ${phone}, ${email}, 'pending', ${subtotal}, ${tip},
-              ${subtotal + tip}, ${input.customerId ?? null}, ${hashToken(token)}, ${key})
-      returning id`;
-    await insertItems(tx, row.id, lines);
-    return { id: row.id, code, ...assigned };
-  });
+  const held: Held | null =
+    before.held ??
+    (await sql.begin(async (tx: Tx) => {
+      await tx`insert into day_state (service_date) values (${date}) on conflict do nothing`;
+      await tx`select 1 from day_state where service_date = ${date} for update`;
+      // The same request may have got here first while this one waited for the day.
+      if (await earlierOrder(tx, stored)) throw new ApiError(409, "Your order is already being placed. Please wait a moment.", { wait: true });
+      await tx`
+        delete from orders
+        where status = 'pending' and charge_started_at is null and created_at < now() - make_interval(mins => ${HOLD_MINUTES})`;
+      const request = await pickupRequest(tx, date, pies, current, settings);
+      const assigned = request && assignPickupTime(block, request);
+      if (!assigned) return null;
+      const code = await newOrderCode(tx);
+      const [row] = await tx<{ id: string }[]>`
+        insert into orders (code, service_date, kind, source, time_min, name, phone, email, status, subtotal_cents, tip_cents,
+                            total_cents, customer_id, manage_token_hash, idempotency_key)
+        values (${code}, ${date}, 'pickup', 'online', ${assigned.time}, ${name}, ${phone}, ${email}, 'pending', ${subtotal}, ${tip},
+                ${subtotal + tip}, ${input.customerId ?? null}, ${hashToken(token)}, ${stored})
+        on conflict (idempotency_key) do nothing
+        returning id`;
+      // The same request arrived twice at once and the other one got here first.
+      if (!row) throw new ApiError(409, "Your order is already being placed. Please wait a moment.", { wait: true });
+      await insertItems(tx, row.id, lines);
+      return { id: row.id, code, ...assigned };
+    }));
   if (!held) {
     throw new ApiError(409, "Sorry, that time has just filled up and there is nothing later that day. Please choose another day.", {
       refreshTimes: true,
@@ -424,30 +561,31 @@ export async function placeOnlineOrder(sql: Sql, input: OnlineOrderInput): Promi
   }
 
   // Step 2: charge the card.
-  let payment: ChargeResult;
-  try {
-    payment = await charge(mode, {
+  const payment = await chargeHeld(
+    sql,
+    held,
+    {
       amountCents: subtotal,
       tipCents: tip,
       sourceId: String(input.sourceId ?? ""),
-      idempotencyKey: key,
+      idempotencyKey: stored,
       reference: held.code,
       note: `Online pickup ${formatTime(held.time)} ${name}`,
       email,
       lines: chargeLines(items),
-    });
-  } catch (error) {
-    await sql`delete from orders where id = ${held.id} and status = 'pending'`;
-    throw error;
-  }
+    },
+    mode,
+  );
 
   // Step 3: the order is real. Put it on the board and write to the customer.
-  await sql.begin(async (tx: Tx) => {
-    await tx`
+  const saved = await sql.begin(async (tx: Tx) => {
+    const [row] = await tx`
       update orders
       set status = 'open', paid = true, payment_method = ${payment.method}, square_payment_id = ${payment.paymentId},
           square_order_id = ${payment.squareOrderId ?? null}, updated_at = now()
-      where id = ${held.id}`;
+      where id = ${held.id} and status = 'pending'
+      returning id`;
+    if (!row) return false;
     const mail: EmailOrder = {
       id: held.id,
       code: held.code,
@@ -465,7 +603,9 @@ export async function placeOnlineOrder(sql: Sql, input: OnlineOrderInput): Promi
     const message = confirmationEmail(mail, settings.cancelCutoffMinutes);
     await saveEmail(tx, { to: email, ...message, orderId: held.id });
     await logActivity(tx, `customer ${name}`, "placed an online order", held.id);
+    return true;
   });
+  if (!saved) return lostAfterCharge(sql, stored, token, held, payment, subtotal + tip, mode);
 
   return { code: held.code, token, time: held.time, date, movedToLaterBlock: held.movedToLaterBlock };
 }
@@ -523,48 +663,74 @@ export async function placeInPersonOrder(sql: Sql, input: InPersonOrderInput): P
   const subtotal = lines.reduce((sum, line) => sum + line.price, 0);
   const tip = payNow ? tipAmount(input.tipCents, subtotal) : 0;
   const key = idempotencyKey(input.idempotencyKey);
+  const stored = storedKey(key);
+  const token = manageToken(key);
   const mode = paymentMode(current.practice);
-  const earlier = await alreadyPlaced(sql, key);
-  if (earlier) throw new ApiError(409, "This order has already been placed.", { code: earlier.code });
+  const kind = input.mode;
+  const who = kind === "dineIn" ? `ordered from table ${table}` : "ordered at the counter";
 
-  const time = Math.min(current.minutes + settings.inPersonLeadMinutes, 1439);
-  const code = await newOrderCode(sql);
-  const token = newToken();
+  const before = await resume(sql, await earlierOrder(sql, stored), token, { kind, date: current.date, subtotal, tip });
+  if (before.placed) return before.placed;
 
-  let payment: ChargeResult | undefined;
-  if (payNow) {
-    payment = await charge(mode, {
+  // An order paid on the phone is held off the board until the card is charged.
+  let held = before.held;
+  if (!held) {
+    const time = Math.min(current.minutes + settings.inPersonLeadMinutes, 1439);
+    const code = await newOrderCode(sql);
+    const id = await sql.begin(async (tx: Tx) => {
+      const [row] = await tx<{ id: string }[]>`
+        insert into orders (code, service_date, kind, source, time_min, name, email, table_code, to_go, status,
+                            subtotal_cents, tip_cents, total_cents, customer_id, manage_token_hash, idempotency_key)
+        values (${code}, ${current.date}, ${kind}, 'online', ${time}, ${name}, ${email ?? null},
+                ${kind === "dineIn" ? table! : "counter"}, ${kind === "walkIn"}, ${payNow ? "pending" : "open"},
+                ${subtotal}, ${tip}, ${subtotal + tip}, ${input.customerId ?? null}, ${hashToken(token)}, ${stored})
+        on conflict (idempotency_key) do nothing
+        returning id`;
+      if (!row) throw new ApiError(409, "Your order is already being placed. Please wait a moment.", { wait: true });
+      await insertItems(tx, row.id, lines);
+      if (!payNow) await logActivity(tx, `customer ${name}`, who, row.id);
+      return row.id;
+    });
+    if (!payNow) return { code, token, time, date: current.date, movedToLaterBlock: false };
+    held = { id, code, time, movedToLaterBlock: false };
+  }
+
+  const payment = await chargeHeld(
+    sql,
+    held,
+    {
       amountCents: subtotal,
       tipCents: tip,
       sourceId: String(input.sourceId ?? ""),
-      idempotencyKey: key,
-      reference: code,
-      note: input.mode === "dineIn" ? `Table ${table} ${name}` : `Walk-in ${name}`,
+      idempotencyKey: stored,
+      reference: held.code,
+      note: kind === "dineIn" ? `Table ${table} ${name}` : `Walk-in ${name}`,
       email,
       lines: chargeLines(items),
-    });
-  }
+    },
+    mode,
+  );
 
-  await sql.begin(async (tx: Tx) => {
-    const [row] = await tx<{ id: string }[]>`
-      insert into orders (code, service_date, kind, source, time_min, name, email, table_code, to_go, status, paid, payment_method,
-                          subtotal_cents, tip_cents, total_cents, customer_id, square_payment_id, square_order_id,
-                          manage_token_hash, idempotency_key)
-      values (${code}, ${current.date}, ${input.mode}, 'online', ${time}, ${name}, ${email ?? null},
-              ${input.mode === "dineIn" ? table! : "counter"}, ${input.mode === "walkIn"}, 'open', ${Boolean(payment)},
-              ${payment?.method ?? null}, ${subtotal}, ${tip}, ${subtotal + tip}, ${input.customerId ?? null},
-              ${payment?.paymentId ?? null}, ${payment?.squareOrderId ?? null}, ${hashToken(token)}, ${key})
+  const { id, code, time } = held;
+  const saved = await sql.begin(async (tx: Tx) => {
+    const [row] = await tx`
+      update orders
+      set status = 'open', paid = true, payment_method = ${payment.method}, square_payment_id = ${payment.paymentId},
+          square_order_id = ${payment.squareOrderId ?? null}, updated_at = now()
+      where id = ${id} and status = 'pending'
       returning id`;
-    await insertItems(tx, row.id, lines);
-    if (email && payment) {
+    if (!row) return false;
+    if (email) {
       const message = confirmationEmail(
-        { id: row.id, code, date: current.date, time, name, email, items, subtotal, tip, total: subtotal + tip, kind: input.mode, table, manageUrl: `${input.origin}/order/${code}?k=${token}` },
+        { id, code, date: current.date, time, name, email, items, subtotal, tip, total: subtotal + tip, kind, table, manageUrl: `${input.origin}/order/${code}?k=${token}` },
         settings.cancelCutoffMinutes,
       );
-      await saveEmail(tx, { to: email, ...message, orderId: row.id });
+      await saveEmail(tx, { to: email, ...message, orderId: id });
     }
-    await logActivity(tx, `customer ${name}`, input.mode === "dineIn" ? `ordered from table ${table}` : "ordered at the counter", row.id);
+    await logActivity(tx, `customer ${name}`, who, id);
+    return true;
   });
+  if (!saved) return lostAfterCharge(sql, stored, token, held, payment, subtotal + tip, mode);
   return { code, token, time, date: current.date, movedToLaterBlock: false };
 }
 
@@ -593,9 +759,9 @@ export interface CustomerOrder {
 function canCancelOnline(row: OrderRow, order: BoardOrder, current: Now, settings: Settings): boolean {
   if (row.status !== "open" || row.kind !== "pickup" || row.source !== "online") return false;
   if (order.items.some((item) => item.stage !== "waiting")) return false;
-  if (row.service_date > current.date) return true;
   if (row.service_date < current.date) return false;
-  return row.time_min - current.minutes >= settings.cancelCutoffMinutes;
+  const minutesAway = daysBetween(current.date, row.service_date) * 24 * 60 + row.time_min - current.minutes;
+  return minutesAway >= settings.cancelCutoffMinutes;
 }
 
 function customerOrder(row: OrderRow, order: BoardOrder, current: Now, settings: Settings): CustomerOrder {
@@ -630,6 +796,16 @@ async function orderForCustomer(sql: Db, code: string, access: { token?: string;
   const byAccount = found && access.customerId && found.row.customer_id === access.customerId;
   if (!found || !(byToken || byAccount)) throw new ApiError(404, "We could not find that order. Please use the link in your confirmation email.");
   return found;
+}
+
+/**
+ * Adds a guest order to a customer's account. The secret from the order's
+ * own link is the proof that it is theirs; a matching email is not enough.
+ */
+export async function claimOrder(sql: Db, code: string, token: string, customerId: string): Promise<void> {
+  await sql`
+    update orders set customer_id = ${customerId}
+    where code = ${code.toUpperCase()} and customer_id is null and status <> 'pending' and manage_token_hash = ${hashToken(token)}`;
 }
 
 export async function getCustomerOrder(sql: Db, code: string, access: { token?: string; customerId?: string }): Promise<CustomerOrder> {
@@ -675,7 +851,10 @@ async function refundRemaining(sql: Sql, row: OrderRow, current: Now, reason: st
     idempotencyKey: `refund-${row.code}-${row.refunded_cents}`,
     reason,
   });
-  await sql`update orders set refunded_cents = total_cents, updated_at = now() where id = ${row.id}`;
+  // Two cancels at once send the same refund, which the card company pays once: record it once too.
+  await sql`
+    update orders set refunded_cents = total_cents, updated_at = now()
+    where id = ${row.id} and refunded_cents = ${row.refunded_cents}`;
   return remaining;
 }
 
@@ -696,10 +875,13 @@ export async function cancelByCustomer(sql: Sql, code: string, access: { token?:
   try {
     refunded = await refundRemaining(sql, found.row, current, "Cancelled online by the customer");
   } catch (error) {
-    await logActivity(sql, "system", "could not refund a cancelled order", found.row.id, { error: String(error) });
+    // No refund, no cancellation: the order goes back on the board and the customer is told.
+    await sql`update orders set status = 'open', cancelled_at = null, updated_at = now() where id = ${found.row.id} and status = 'cancelled'`;
+    await logActivity(sql, "system", "could not refund, so the order was not cancelled", found.row.id, { error: String(error) });
+    throw new ApiError(502, "We could not refund your card just now, so your order has not been cancelled. Please try again in a minute, or call us at (609) 368-6224.");
   }
   if (found.row.email) {
-    await saveEmail(sql, { to: found.row.email, ...cancelledEmail(emailOrder(found.row, found.order), refunded), orderId: found.row.id });
+    await saveEmail(sql, { to: found.row.email, ...cancelledEmail(emailOrder(found.row, found.order), refunded, Boolean(found.row.paid && found.row.square_payment_id)), orderId: found.row.id });
   }
   await logActivity(sql, `customer ${found.row.name ?? ""}`, "cancelled online", found.row.id, { refunded });
   return getCustomerOrder(sql, code, access);
@@ -822,8 +1004,15 @@ export async function editStaffOrder(sql: Sql, id: string, input: { text: string
       await tx`update order_items set stage = ${match.stage}, in_at = ${match.in_at}, out_at = ${match.out_at} where id = ${line.id}`;
     }
     if (found.row.source === "online") {
-      // An online order keeps its customer, kind and what was paid.
-      await tx`update orders set time_min = ${fields.time}, raw_text = ${fields.rawText}, updated_at = now() where id = ${id}`;
+      // An online order keeps its customer and kind. One already paid by card
+      // keeps what was paid; one still to be paid at the register owes the new total.
+      await tx`
+        update orders
+        set time_min = ${fields.time}, raw_text = ${fields.rawText},
+            subtotal_cents = ${paidByCard ? found.row.subtotal_cents : fields.subtotal},
+            total_cents = ${paidByCard ? found.row.total_cents : fields.subtotal + found.row.tip_cents},
+            price_unsure = ${paidByCard ? found.row.price_unsure : fields.unsure}, updated_at = now()
+        where id = ${id}`;
     } else {
       await tx`
         update orders
@@ -888,16 +1077,24 @@ export async function moveOrder(sql: Db, id: string, time: number, actor: Actor)
  */
 export async function cancelByStaff(sql: Sql, id: string, actor: Actor): Promise<void> {
   const found = await findOrder(sql, id);
-  if (found.row.status === "cancelled") return;
   const current = await clockNow(sql);
   const owed = found.row.paid && found.row.square_payment_id ? found.row.total_cents - found.row.refunded_cents : 0;
+  // Cancelling again is only worth doing when money is still owed back.
+  if (found.row.status === "cancelled" && owed <= 0) return;
   if (owed > 0 && actor.role !== "admin") {
     throw new ApiError(403, "This order was paid by card. Only an admin can cancel and refund it.");
   }
-  await sql`update orders set status = 'cancelled', cancelled_at = now(), updated_at = now() where id = ${id}`;
-  const refunded = owed > 0 ? await refundRemaining(sql, found.row, current, `Cancelled by ${actor.name}`) : 0;
+  // The money goes back first. If the refund fails the order stays as it was.
+  let refunded = 0;
+  try {
+    if (owed > 0) refunded = await refundRemaining(sql, found.row, current, `Cancelled by ${actor.name}`);
+  } catch (error) {
+    await logActivity(sql, actor.name, "tried to cancel, but the refund failed", id, { error: String(error) });
+    throw new ApiError(502, "The refund did not go through, so the order has not been cancelled. Please try again, or refund it in Square.");
+  }
+  await sql`update orders set status = 'cancelled', cancelled_at = coalesce(cancelled_at, now()), updated_at = now() where id = ${id}`;
   if (found.row.email && found.row.source === "online") {
-    await saveEmail(sql, { to: found.row.email, ...cancelledEmail(emailOrder(found.row, found.order), refunded), orderId: id });
+    await saveEmail(sql, { to: found.row.email, ...cancelledEmail(emailOrder(found.row, found.order), refunded, Boolean(found.row.paid && found.row.square_payment_id)), orderId: id });
   }
   await logActivity(sql, actor.name, "cancelled an order", id, { refunded });
 }
@@ -912,14 +1109,22 @@ export async function refundOrder(sql: Sql, id: string, amountCents: number, act
     throw bad("That is more than is left to refund on this order.");
   }
   const current = await clockNow(sql);
-  await refund(paymentMode(current.practice), {
-    paymentId: found.row.square_payment_id,
-    amountCents,
-    idempotencyKey: `refund-${found.row.code}-${found.row.refunded_cents}`,
-    reason: `Refund by ${actor.name}`,
-  });
-  await sql`update orders set refunded_cents = refunded_cents + ${amountCents}, updated_at = now() where id = ${id}`;
-  await logActivity(sql, actor.name, "refunded", id, { amountCents });
+  try {
+    await refund(paymentMode(current.practice), {
+      paymentId: found.row.square_payment_id,
+      amountCents,
+      idempotencyKey: `refund-${found.row.code}-${found.row.refunded_cents}`,
+      reason: `Refund by ${actor.name}`,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) throw error;
+    throw new ApiError(502, "The refund did not go through. Nothing has changed. Please try again, or refund it in Square.");
+  }
+  // The same refund pressed twice is paid once by the card company: record it once too.
+  const [recorded] = await sql`
+    update orders set refunded_cents = refunded_cents + ${amountCents}, updated_at = now()
+    where id = ${id} and refunded_cents = ${found.row.refunded_cents} returning id`;
+  if (recorded) await logActivity(sql, actor.name, "refunded", id, { amountCents });
 }
 
 /** Takes a pickup time off online ordering, or puts it back. */

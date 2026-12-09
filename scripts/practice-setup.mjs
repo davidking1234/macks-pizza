@@ -22,9 +22,13 @@ function hashPassword(password) {
 }
 
 function passcode() {
-  const words = ["olive", "crust", "basil", "oven", "slice", "harbor", "pier", "dune", "gull", "tide", "sauce", "dough"];
+  // The same shape as newPasscode in src/server/passwords.ts.
+  const words = [
+    "olive", "crust", "basil", "oven", "slice", "harbor", "pier", "dune", "gull", "tide", "sauce", "dough", "anchor", "beach", "shell", "wave",
+    "sand", "boat", "sail", "crab", "clam", "garlic", "pepper", "tomato", "onion", "cheese", "flour", "peel", "stone", "bridge", "marsh", "heron",
+  ];
   const pick = () => words[randomBytes(1)[0] % words.length];
-  return [pick(), 1000 + (randomBytes(2).readUInt16BE() % 9000), pick()].join("-");
+  return [pick(), 1000 + (randomBytes(2).readUInt16BE() % 9000), pick(), pick()].join("-");
 }
 
 const people = [
@@ -58,6 +62,12 @@ if (printSql) {
   }
   const sql = postgres(url, { onnotice: () => {}, prepare: false });
   try {
+    // Never turn the real restaurant's database into a practice one.
+    const [real] = await sql`select count(*)::int as count from orders where payment_method = 'card'`;
+    if (real.count > 0) {
+      console.error("This database holds orders paid with real cards, so it is not a practice database. Nothing was changed.");
+      process.exit(1);
+    }
     for (const statement of statements) await sql.unsafe(statement);
   } finally {
     await sql.end();

@@ -19,6 +19,6 @@ export const POST = route(async (request) => {
   const customer = await currentCustomer();
   if (!customer) throw new ApiError(401, "Please sign in.");
   const body = await readJson(request);
-  await updateCustomer(db(), customer.id, body);
+  await updateCustomer(db(), customer.id, body, customer.sessionId);
   return { ok: true };
 });

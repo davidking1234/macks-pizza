@@ -48,6 +48,31 @@ describe("staff sign-in", () => {
     await expect(loginStaff(sql, { username: "bob", password: "olive-4821-crust", ip })).rejects.toMatchObject({ status: 429 });
   });
 
+  it("holds the limit when many wrong tries arrive at once, without locking the person out elsewhere", async () => {
+    await createStaff(sql, { name: "Bob", username: "bob", role: "admin", password: "olive-4821-crust" });
+    const tries = await Promise.allSettled(Array.from({ length: 40 }, () => loginStaff(sql, { username: "bob", password: "nope", ip })));
+    const wrong = tries.filter((result) => result.status === "rejected" && result.reason.status === 401);
+    expect(wrong.length).toBeLessThanOrEqual(8);
+    // Bob, signing in from the restaurant, is not shut out by a stranger's guessing somewhere else.
+    await expect(loginStaff(sql, { username: "bob", password: "olive-4821-crust", ip: "198.51.100.7" })).resolves.toHaveProperty("token");
+  });
+
+  it("does not count right passwords towards the limit", async () => {
+    await createStaff(sql, { name: "Kitchen", username: "kitchen", role: "employee", password: "olive-4821-crust-heron", isKitchen: true });
+    for (let i = 0; i < 12; i++) await loginStaff(sql, { username: "kitchen", password: "olive-4821-crust-heron", ip });
+    await expect(loginStaff(sql, { username: "kitchen", password: "olive-4821-crust-heron", ip })).resolves.toHaveProperty("token");
+  });
+
+  it("signs every other device out when a password is changed", async () => {
+    const id = await createStaff(sql, { name: "Bob", username: "bob", role: "admin", password: "olive-4821-crust" });
+    const tablet = await loginStaff(sql, { username: "bob", password: "olive-4821-crust", ip });
+    const phone = await loginStaff(sql, { username: "bob", password: "olive-4821-crust", ip });
+    const here = (await staffFromToken(sql, phone.token))!;
+    await changeStaffPassword(sql, id, "olive-4821-crust", "new-password-1", here.sessionId);
+    expect(await staffFromToken(sql, tablet.token)).toBeNull();
+    expect(await staffFromToken(sql, phone.token)).not.toBeNull();
+  });
+
   it("lets an admin try a lower role but nobody a higher one", async () => {
     await createStaff(sql, { name: "Bob", username: "bob", role: "admin", password: "olive-4821-crust" });
     await createStaff(sql, { name: "Kitchen", username: "kitchen", role: "employee", password: "kitchen-pass-1", isKitchen: true });

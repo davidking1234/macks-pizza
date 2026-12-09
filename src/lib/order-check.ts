@@ -26,6 +26,9 @@ const allOptions = new Set<string>([...onlineOptions.red, ...onlineOptions.white
 export const sodaFlavours = ["Coke", "Diet Coke", "Sprite"];
 const MAX_NOTE = 80;
 const MAX_LINES = 30;
+/** The most one phone order inside the restaurant may hold. */
+const MAX_IN_PERSON_PIES = 12;
+const MAX_IN_PERSON_ITEMS = 40;
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new OrderProblem("Part of the order could not be read.");
@@ -178,6 +181,13 @@ export function checkItems(input: unknown, mode: OrderingMode, settings: Setting
     throw new OrderProblem("Part of the order could not be read.");
   });
 
+  if (mode === "inPerson") {
+    // A table shares a few pies; anything bigger is a mistake or mischief.
+    const count = items.reduce((sum, item) => sum + item.quantity, 0);
+    if (pieCount(items) > MAX_IN_PERSON_PIES || count > MAX_IN_PERSON_ITEMS) {
+      throw new OrderProblem("That is a big order to send from a phone. Please order with our staff.");
+    }
+  }
   if (mode === "pickup" && pieCount(items) > settings.maxPiesPerOnlineOrder) {
     throw new OrderProblem(
       `Online orders can have up to ${settings.maxPiesPerOnlineOrder} pies. For a bigger order please call us at (609) 368-6224.`,

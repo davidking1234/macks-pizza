@@ -74,6 +74,8 @@ export interface Settings {
   orderEmail: string;
   /** When Square was last asked for its hours. Set by the server only. */
   squareHoursCheckedAt: string;
+  /** True when hours saved here still have to reach Square. Set by the server only. */
+  squareHoursUnsent: boolean;
 }
 
 const hour = (h: number, m = 0) => h * 60 + m;
@@ -119,6 +121,7 @@ export const defaultSettings: Settings = {
   soldOut: [],
   orderEmail: "mackspizzaofshorders@gmail.com",
   squareHoursCheckedAt: "",
+  squareHoursUnsent: false,
 };
 
 /** Stored settings over the defaults. Unknown keys are dropped. */

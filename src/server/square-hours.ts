@@ -96,8 +96,16 @@ export async function squareHoursState(sql: Db): Promise<SquareHoursState> {
   }
 }
 
+/** Square and the site now agree (or have just been compared). */
 async function markChecked(sql: Db): Promise<void> {
-  await sql`update settings set data = jsonb_set(data, '{squareHoursCheckedAt}', to_jsonb(now()::text))`;
+  await sql`
+    update settings
+    set data = jsonb_set(jsonb_set(data, '{squareHoursCheckedAt}', to_jsonb(now()::text)), '{squareHoursUnsent}', 'false')`;
+}
+
+/** Hours saved here did not reach Square: remember to send them, rather than letting Square's old ones win. */
+async function markUnsent(sql: Db): Promise<void> {
+  await sql`update settings set data = jsonb_set(data, '{squareHoursUnsent}', 'true')`;
 }
 
 /** Copies Square's hours to the site. */
@@ -125,6 +133,7 @@ export async function pushSquareHoursIfConnected(sql: Db): Promise<{ sent: boole
     await markChecked(sql);
     return { sent: true };
   } catch {
+    await markUnsent(sql);
     return { sent: false, problem: "Saved here, but Square could not be updated. Try 'Send to Square' in a minute." };
   }
 }
@@ -144,8 +153,16 @@ export async function pullSquareHoursIfDue(sql: Db): Promise<boolean> {
     returning id`;
   if (!claimed) return false;
   try {
-    const hours = await readSquareHours(mode);
     const settings = await getSettings(sql);
+    if (settings.squareHoursUnsent) {
+      // An earlier save here never reached Square: send it now instead of taking Square's old hours.
+      await writeSquareHours(mode, settings.weeklyHours);
+      await markChecked(sql);
+      return false;
+    }
+    const hours = await readSquareHours(mode);
+    // Square with no hours at all means they were never set there, not that the shop is shut all week.
+    if (hours.every((day) => day === null)) return false;
     if (sameHours(hours, settings.weeklyHours)) return false;
     await updateSettings(sql, { weeklyHours: hours });
     await sql`insert into activity (actor, action) values ('Square', 'opening hours were changed in Square')`;

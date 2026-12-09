@@ -162,7 +162,8 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
       }
       // A dropped connection or a fault on our side may have reached the
       // kitchen, so the key is kept. Anything else was refused: start afresh.
-      const unsure = error instanceof ApiProblem && (error.status === 0 || error.status >= 500);
+      // "wait" means the same order is being placed by an earlier press right now.
+      const unsure = error instanceof ApiProblem && (error.status === 0 || error.status >= 500 || error.data.wait === true);
       if (!unsure) attempt.current = null;
       if (error instanceof ApiProblem && error.data.refreshTimes) {
         // The time filled up: fetch the times again, and keep the reason on screen while they choose another.

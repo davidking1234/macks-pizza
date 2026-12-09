@@ -44,6 +44,13 @@ export default async function SiteHeader() {
                   </Link>
                 </li>
               )}
+              {status.onlineOrdering && (
+                <li>
+                  <Link href="/account" className="hover:underline">
+                    My Account
+                  </Link>
+                </li>
+              )}
             </ul>
           </nav>
           <a

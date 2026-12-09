@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { bad } from "@/server/errors";
-import { cancelByCustomer, getCustomerOrder } from "@/server/orders";
+import { cancelByCustomer, claimOrder, getCustomerOrder } from "@/server/orders";
 import { currentCustomer, readJson, route } from "@/server/request";
 
 type Context = { params: Promise<{ code: string }> };
@@ -10,6 +10,8 @@ export const GET = route<Context>(async (request, context) => {
   const { code } = await context.params;
   const customer = await currentCustomer();
   const token = new URL(request.url).searchParams.get("k") ?? undefined;
+  // A signed-in customer opening their order's own link adds it to their account.
+  if (customer && token) await claimOrder(db(), code, token, customer.id);
   return { order: await getCustomerOrder(db(), code, { token, customerId: customer?.id }) };
 });
 

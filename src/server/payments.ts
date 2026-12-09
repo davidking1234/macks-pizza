@@ -8,6 +8,7 @@
  * database refuses a live Square key, and a live database refuses a test one.
  */
 
+import { createHash } from "node:crypto";
 import { ApiError } from "./errors";
 
 export type PaymentMode = "practice" | "square-sandbox" | "square" | "off";
@@ -15,9 +16,9 @@ export type PaymentMode = "practice" | "square-sandbox" | "square" | "off";
 export function paymentMode(practice: boolean): PaymentMode {
   const token = process.env.SQUARE_ACCESS_TOKEN;
   const live = process.env.SQUARE_ENVIRONMENT === "production";
-  if (!token) return practice ? "practice" : "off";
-  if (practice) return live ? "practice" : "square-sandbox";
-  return live ? "square" : "off";
+  // A site set up for real money never takes the pretend card, whatever its database says.
+  if (practice) return live ? "off" : token ? "square-sandbox" : "practice";
+  return live && token ? "square" : "off";
 }
 
 export interface ChargeLine {
@@ -36,6 +37,11 @@ export interface ChargeRequest {
   sourceId: string;
   /** The same key always gives the same charge, never two. */
   idempotencyKey: string;
+  /**
+   * When an earlier try at this charge was started. Before charging again
+   * we ask the card company whether that one went through after all.
+   */
+  earlierTryAt?: Date;
   /** Our order code, shown on the payment in Square. */
   reference: string;
   note: string;
@@ -47,6 +53,26 @@ export interface ChargeResult {
   method: "card" | "practice";
   paymentId: string;
   squareOrderId?: string;
+}
+
+/**
+ * The card company gave no clear answer, so the card may or may not have
+ * been charged. The order is kept on hold; trying again with the same
+ * details finishes it without charging twice.
+ */
+export class PaymentUnknown extends ApiError {
+  constructor() {
+    super(502, "We could not confirm the payment with the card company. Please press Pay again. You will not be charged twice.", {
+      retry: true,
+    });
+  }
+}
+
+/** Square could not be reached, or had a problem of its own. */
+export class SquareUnreachable extends ApiError {
+  constructor() {
+    super(502, "We could not reach the payment system. Please try again in a moment.");
+  }
 }
 
 export const PRACTICE_CARD_OK = "4111111111111111";
@@ -77,6 +103,7 @@ export async function refund(
   if (mode !== "square" && mode !== "square-sandbox") {
     throw new ApiError(503, "Refunds are not available right now. Please refund this order in Square.");
   }
+  // A refund sent twice with the same key is only paid once.
   await square(mode, "POST", "/v2/refunds", {
     idempotency_key: input.idempotencyKey,
     payment_id: input.paymentId,
@@ -107,22 +134,30 @@ export async function square<T = Record<string, unknown>>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const response = await fetch(squareBase(mode) + path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${process.env.SQUARE_ACCESS_TOKEN}`,
-      "Content-Type": "application/json",
-      "Square-Version": SQUARE_VERSION,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(squareBase(mode) + path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${process.env.SQUARE_ACCESS_TOKEN}`,
+        "Content-Type": "application/json",
+        "Square-Version": SQUARE_VERSION,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (error) {
+    console.error("Square did not answer", path, error);
+    throw new SquareUnreachable();
+  }
   const data = (await response.json().catch(() => ({}))) as { errors?: SquareError[] } & T;
   if (!response.ok || data.errors?.length) {
     const first = data.errors?.[0];
     console.error("Square error", path, response.status, JSON.stringify(data.errors ?? {}));
+    if (response.status >= 500 || response.status === 429) throw new SquareUnreachable();
     if (first?.category === "PAYMENT_METHOD_ERROR") throw new ApiError(402, cardMessage(first.code));
-    throw new ApiError(502, "We could not reach the payment system. You have not been charged. Please try again.");
+    throw new ApiError(502, "The payment system could not do that. Please try again.", { squareCode: first?.code });
   }
   return data;
 }
@@ -156,22 +191,63 @@ export async function squareLocationId(mode: PaymentMode): Promise<string> {
   return location.id;
 }
 
+/** A short key Square accepts (45 characters at most), made from what must not be charged twice. */
+function squareKey(...parts: (string | number)[]): string {
+  return createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 40);
+}
+
+interface SquarePayment {
+  id: string;
+  status: string;
+  reference_id?: string;
+  order_id?: string;
+}
+
+/**
+ * Looks for a payment that went through for one of our orders, by the order
+ * code we send as the reference. Used when an earlier answer was lost.
+ */
+export async function findPayment(mode: PaymentMode, reference: string, since: Date): Promise<ChargeResult | undefined> {
+  if (mode !== "square" && mode !== "square-sandbox") return undefined;
+  const locationId = await squareLocationId(mode);
+  const begin = new Date(since.getTime() - 60_000).toISOString();
+  let cursor: string | undefined;
+  for (let page = 0; page < 10; page += 1) {
+    const query = new URLSearchParams({ begin_time: begin, location_id: locationId, limit: "100", sort_order: "ASC" });
+    if (cursor) query.set("cursor", cursor);
+    const data = await square<{ payments?: SquarePayment[]; cursor?: string }>(mode, "GET", `/v2/payments?${query}`);
+    const match = data.payments?.find((payment) => payment.reference_id === reference && ["COMPLETED", "APPROVED"].includes(payment.status));
+    if (match) return { method: "card", paymentId: match.id, squareOrderId: match.order_id };
+    if (!data.cursor) break;
+    cursor = data.cursor;
+  }
+  return undefined;
+}
+
 async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<ChargeResult> {
   const locationId = await squareLocationId(mode);
 
+  // An earlier try may have gone through without us hearing. If so, that is the payment.
+  if (request.earlierTryAt) {
+    const earlier = await findPayment(mode, request.reference, request.earlierTryAt);
+    if (earlier) return earlier;
+  }
+
   // An itemised order, so the sale shows up in Square's reports like any other.
+  // Nothing is charged by this step.
+  const lines = request.lines.map((line) => ({
+    name: line.name.slice(0, 500),
+    quantity: "1",
+    note: line.note?.slice(0, 500),
+    base_price_money: { amount: line.amountCents, currency: "USD" },
+  }));
   const order = await square<{ order: { id: string; total_money: { amount: number } } }>(mode, "POST", "/v2/orders", {
-    idempotency_key: `${request.idempotencyKey}-order`,
+    idempotency_key: squareKey("order", request.idempotencyKey, request.reference, JSON.stringify(lines)),
     order: {
       location_id: locationId,
       reference_id: request.reference,
       source: { name: "Mack's online ordering" },
-      line_items: request.lines.map((line) => ({
-        name: line.name.slice(0, 500),
-        quantity: "1",
-        note: line.note?.slice(0, 500),
-        base_price_money: { amount: line.amountCents, currency: "USD" },
-      })),
+      line_items: lines,
       taxes: [{ uid: "nj-sales-tax", name: "New Jersey sales tax", percentage: TAX_PERCENT, type: "INCLUSIVE", scope: "ORDER" }],
     },
   });
@@ -180,18 +256,29 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
     throw new ApiError(502, "We could not work out the total with the payment system. You have not been charged.");
   }
 
-  const payment = await square<{ payment: { id: string; status: string } }>(mode, "POST", "/v2/payments", {
-    idempotency_key: request.idempotencyKey,
-    source_id: request.sourceId,
-    amount_money: { amount: request.amountCents, currency: "USD" },
-    tip_money: request.tipCents > 0 ? { amount: request.tipCents, currency: "USD" } : undefined,
-    order_id: order.order.id,
-    location_id: locationId,
-    reference_id: request.reference,
-    note: request.note.slice(0, 500),
-    buyer_email_address: request.email,
-    autocomplete: true,
-  });
+  let payment: { payment: SquarePayment };
+  try {
+    payment = await square<{ payment: SquarePayment }>(mode, "POST", "/v2/payments", {
+      // The same order paid with the same card details is one charge, however often it is sent.
+      idempotency_key: squareKey("payment", request.idempotencyKey, request.reference, request.sourceId),
+      source_id: request.sourceId,
+      amount_money: { amount: request.amountCents, currency: "USD" },
+      tip_money: request.tipCents > 0 ? { amount: request.tipCents, currency: "USD" } : undefined,
+      order_id: order.order.id,
+      location_id: locationId,
+      reference_id: request.reference,
+      note: request.note.slice(0, 500),
+      buyer_email_address: request.email,
+      autocomplete: true,
+    });
+  } catch (error) {
+    // No answer, or a broken one: the card may have been charged all the same.
+    if (error instanceof SquareUnreachable) throw new PaymentUnknown();
+    if (error instanceof ApiError && error.status !== 402) {
+      throw new ApiError(502, "We could not take the payment. You have not been charged. Please check the card details and try again.");
+    }
+    throw error;
+  }
   if (payment.payment.status !== "COMPLETED" && payment.payment.status !== "APPROVED") {
     throw new ApiError(402, "The card was declined. Please try another card.");
   }

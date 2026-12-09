@@ -64,11 +64,13 @@ export function confirmationEmail(order: EmailOrder, cancelCutoffMinutes: number
   };
 }
 
-export function cancelledEmail(order: EmailOrder, refundCents: number): { subject: string; body: string } {
+export function cancelledEmail(order: EmailOrder, refundCents: number, paidByCard = false): { subject: string; body: string } {
   const refund =
     refundCents > 0
       ? `We have refunded ${formatMoney(refundCents)} to your card. It can take a few days to show on your statement.`
-      : "You were not charged.";
+      : paidByCard
+        ? "Your card payment had already been refunded."
+        : "You were not charged.";
   return {
     subject: "Your Mack's order was cancelled",
     body: `Hi ${order.name},\n\nYour order for ${formatClock(order.time)} on ${formatDay(order.date)} has been cancelled.\n\n${refund}\n\nQuestions? Call us at ${site.phone.display}.\n\n${signature}\n`,

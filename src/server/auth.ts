@@ -41,26 +41,48 @@ const STAFF_DAYS = 30;
 /** Kitchen devices stay signed in for the season. */
 const KITCHEN_DAYS = 240;
 const CUSTOMER_DAYS = 90;
-const ATTEMPT_LIMIT = 8;
-const ATTEMPT_WINDOW_MINUTES = 15;
-
-async function tooManyAttempts(sql: Db, key: string): Promise<boolean> {
-  const [row] = await sql<{ count: number }[]>`
-    select count(*)::int as count from login_attempts
-    where key = ${key} and at > now() - make_interval(mins => ${ATTEMPT_WINDOW_MINUTES})`;
-  return row.count >= ATTEMPT_LIMIT;
+interface AttemptLimit {
+  key: string;
+  limit: number;
+  minutes: number;
 }
 
-async function checkAttempts(sql: Db, keys: string[]): Promise<void> {
-  for (const key of keys) {
-    if (await tooManyAttempts(sql, key)) {
-      throw new ApiError(429, "Too many tries. Please wait 15 minutes and try again.");
-    }
+/**
+ * The limits on sign-in tries. One person at one address gets 8 tries in 15
+ * minutes. An address gets more, because a whole restaurant can share one.
+ * A name gets a generous hourly limit from anywhere, which slows guessing
+ * from many addresses without letting a stranger lock someone out with a
+ * few wrong tries.
+ */
+function signInLimits(kind: "staff" | "customer", name: string, ip: string): AttemptLimit[] {
+  return [
+    { key: `${kind}:${name}@${ip}`, limit: 8, minutes: 15 },
+    { key: `ip:${ip}`, limit: 30, minutes: 15 },
+    { key: `${kind}:${name}`, limit: 60, minutes: 60 },
+  ];
+}
+
+/**
+ * Notes a sign-in try and then counts. The try is written down before it is
+ * counted, so many tries sent at the same moment cannot slip past the limit.
+ * Returns the notes made, which are taken back when the password was right.
+ */
+async function noteTry(sql: Db, limits: AttemptLimit[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const { key } of limits) {
+    const [row] = await sql<{ id: string }[]>`insert into login_attempts (key) values (${key}) returning id::text as id`;
+    ids.push(row.id);
   }
+  for (const { key, limit, minutes } of limits) {
+    const [row] = await sql<{ count: number }[]>`
+      select count(*)::int as count from login_attempts where key = ${key} and at > now() - make_interval(mins => ${minutes})`;
+    if (row.count > limit) throw new ApiError(429, "Too many tries. Please wait 15 minutes and try again.");
+  }
+  return ids;
 }
 
-async function recordFailure(sql: Db, keys: string[]): Promise<void> {
-  for (const key of keys) await sql`insert into login_attempts (key) values (${key})`;
+async function forgetTries(sql: Db, ids: string[]): Promise<void> {
+  await sql`delete from login_attempts where id::text = any(${ids})`;
   await sql`delete from login_attempts where at < now() - interval '1 day'`;
 }
 
@@ -100,15 +122,14 @@ export async function loginStaff(
 ): Promise<{ token: string; days: number }> {
   const username = cleanUsername(input.username);
   const password = String(input.password ?? "");
-  const keys = [`staff:${username}`, `ip:${input.ip}`];
-  await checkAttempts(sql, keys);
+  const tries = await noteTry(sql, signInLimits("staff", username, input.ip));
 
   const [staff] = await sql<{ id: string; password_hash: string; is_kitchen: boolean }[]>`
     select id, password_hash, is_kitchen from staff where username = ${username} and active`;
   if (!staff || !(await verifyPassword(password, staff.password_hash))) {
-    await recordFailure(sql, keys);
     throw new ApiError(401, "That name and password do not match.");
   }
+  await forgetTries(sql, tries);
   return startSession(sql, { staffId: staff.id }, staff.is_kitchen ? KITCHEN_DAYS : STAFF_DAYS);
 }
 
@@ -151,7 +172,8 @@ export async function setActingRole(sql: Db, user: StaffUser, role: Role | null)
   await sql`update sessions set acting_role = ${role} where id = ${user.sessionId}`;
 }
 
-export async function changeStaffPassword(sql: Db, staffId: string, current: unknown, next: unknown): Promise<void> {
+/** Changes a password and signs the person out everywhere else (`keepSessionId` is the screen they are on). */
+export async function changeStaffPassword(sql: Db, staffId: string, current: unknown, next: unknown, keepSessionId?: string): Promise<void> {
   const [staff] = await sql<{ password_hash: string }[]>`select password_hash from staff where id = ${staffId}`;
   if (!staff || !(await verifyPassword(String(current ?? ""), staff.password_hash))) {
     throw new ApiError(401, "Your current password is not right.");
@@ -159,6 +181,7 @@ export async function changeStaffPassword(sql: Db, staffId: string, current: unk
   await sql`
     update staff set password_hash = ${await hashPassword(checkPassword(next))}, must_change_password = false
     where id = ${staffId}`;
+  await sql`delete from sessions where staff_id = ${staffId} and id::text <> ${keepSessionId ?? ""}`;
 }
 
 export interface StaffRecord {
@@ -272,8 +295,9 @@ export async function registerCustomer(
   const [row] = await sql<{ id: string }[]>`
     insert into customers (email, name, phone, password_hash)
     values (${email}, ${name}, ${phone}, ${await hashPassword(password)}) returning id`;
-  // Orders placed as a guest with the same email join the new account.
-  await sql`update orders set customer_id = ${row.id} where customer_id is null and email = ${email}`;
+  // Earlier guest orders do not join the account by email alone: anyone can
+  // type an email address. An order joins when its owner opens its link
+  // while signed in (see claimOrder in orders.ts).
   return { ...(await startSession(sql, { customerId: row.id }, CUSTOMER_DAYS)), customerId: row.id };
 }
 
@@ -282,14 +306,13 @@ export async function loginCustomer(
   input: { email: unknown; password: unknown; ip: string },
 ): Promise<{ token: string; days: number }> {
   const email = String(input.email ?? "").trim().toLowerCase();
-  const keys = [`customer:${email}`, `ip:${input.ip}`];
-  await checkAttempts(sql, keys);
+  const tries = await noteTry(sql, signInLimits("customer", email.slice(0, 200), input.ip));
   const [customer] = await sql<{ id: string; password_hash: string }[]>`
     select id, password_hash from customers where email = ${email}`;
   if (!customer || !(await verifyPassword(String(input.password ?? ""), customer.password_hash))) {
-    await recordFailure(sql, keys);
     throw new ApiError(401, "That email and password do not match.");
   }
+  await forgetTries(sql, tries);
   return startSession(sql, { customerId: customer.id }, CUSTOMER_DAYS);
 }
 
@@ -307,6 +330,7 @@ export async function updateCustomer(
   sql: Db,
   id: string,
   changes: { name?: unknown; phone?: unknown; currentPassword?: unknown; newPassword?: unknown },
+  keepSessionId?: string,
 ): Promise<void> {
   if (changes.name !== undefined) await sql`update customers set name = ${cleanName(changes.name)} where id = ${id}`;
   if (changes.phone !== undefined) {
@@ -318,5 +342,7 @@ export async function updateCustomer(
       throw new ApiError(401, "Your current password is not right.");
     }
     await sql`update customers set password_hash = ${await hashPassword(checkPassword(changes.newPassword))} where id = ${id}`;
+    // A new password signs every other device out.
+    await sql`delete from sessions where customer_id = ${id} and id::text <> ${keepSessionId ?? ""}`;
   }
 }

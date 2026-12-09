@@ -12,7 +12,8 @@ export const GET = route(async () => {
       id: email.id,
       to: email.to_email,
       subject: email.subject,
-      body: email.body_text,
+      // The link in an email lets its customer cancel and be refunded: staff see the email, not the key.
+      body: email.body_text.replace(/([?&]k=)[A-Za-z0-9_-]+/g, "$1(hidden)"),
       createdAt: email.created_at.toISOString(),
       sent: Boolean(email.sent_at),
       /** Why it did not go out, when sending failed. */

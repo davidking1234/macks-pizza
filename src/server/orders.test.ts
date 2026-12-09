@@ -39,7 +39,7 @@ function online(changes: Partial<OnlineOrderInput> = {}): OnlineOrderInput {
     email: "pat@example.com",
     tipCents: 0,
     sourceId: `practice:${PRACTICE_CARD_OK}`,
-    idempotencyKey: `test-key-${String(counter).padStart(8, "0")}`,
+    idempotencyKey: `test-checkout-key-${String(counter).padStart(8, "0")}`,
     origin: "https://example.test",
     ...changes,
   };
@@ -102,8 +102,9 @@ describe("online pickup orders", () => {
 
   it("does not order twice when the button is tapped twice", async () => {
     const input = online();
-    await placeOnlineOrder(sql, input);
-    await expect(placeOnlineOrder(sql, input)).rejects.toMatchObject({ status: 409 });
+    const first = await placeOnlineOrder(sql, input);
+    // The second tap gets the same order back, not a second one.
+    expect((await placeOnlineOrder(sql, input)).code).toBe(first.code);
     expect((await loadDay(sql, FRIDAY)).orders).toHaveLength(1);
   });
 
@@ -269,7 +270,7 @@ describe("ordering from a phone in the restaurant", () => {
     items: [newPie("myPie"), { type: "slice", quantity: 2, toppings: ["Pepperoni"] }, { type: "simple", itemId: "fountain", quantity: 1 }],
     name: "Sam",
     pay: "later",
-    idempotencyKey: `table-key-${String(++counter).padStart(8, "0")}`,
+    idempotencyKey: `table-checkout-key-${String(++counter).padStart(8, "0")}`,
     origin: "https://example.test",
     ...changes,
   });

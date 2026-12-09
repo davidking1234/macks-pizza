@@ -73,4 +73,25 @@ describe("opening hours and Square", () => {
     vi.stubEnv("SQUARE_ENVIRONMENT", "production");
     expect(await squareHoursState(sql)).toMatchObject({ connected: false });
   });
+  it("does not close the whole week because Square has no hours set", async () => {
+    pretendSquare([]);
+    expect(await pullSquareHoursIfDue(sql)).toBe(false);
+    expect((await getSettings(sql)).weeklyHours).toEqual(defaultSettings.weeklyHours);
+  });
+
+  it("sends hours that did not reach Square the first time, instead of taking Square's old ones", async () => {
+    const pretend = pretendSquare();
+    const working = globalThis.fetch;
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ errors: [{ category: "API_ERROR" }] }), { status: 500 }));
+    expect(await pushSquareHoursIfConnected(sql)).toMatchObject({ sent: false });
+    expect((await getSettings(sql)).squareHoursUnsent).toBe(true);
+
+    vi.stubGlobal("fetch", working);
+    await sql`update settings set data = jsonb_set(data, '{squareHoursCheckedAt}', '""')`;
+    expect(await pullSquareHoursIfDue(sql)).toBe(false);
+    // The site kept its hours and Square now has them.
+    expect((await getSettings(sql)).weeklyHours).toEqual(defaultSettings.weeklyHours);
+    expect((await getSettings(sql)).squareHoursUnsent).toBe(false);
+    expect(fromSquarePeriods(pretend.periods)).toEqual(defaultSettings.weeklyHours);
+  });
 });
