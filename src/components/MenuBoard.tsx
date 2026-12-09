@@ -111,14 +111,12 @@ export default function MenuBoard() {
               </p>
             </li>
           ))}
-          {toppingPrice && (
-            <li className="flex items-baseline justify-between gap-6">
-              <h3 className="text-xl font-bold">Each Extra Topping</h3>
-              <p className="font-heading text-xl font-bold">
-                {dollars(toppingPrice.whole)}
-              </p>
-            </li>
-          )}
+          <li className="flex items-baseline justify-between gap-6">
+            <h3 className="text-xl font-bold">Each Extra Topping</h3>
+            <p className="font-heading text-xl font-bold">
+              {dollars(toppingPrice.whole)}
+            </p>
+          </li>
         </ul>
       </section>
 

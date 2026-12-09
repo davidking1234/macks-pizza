@@ -20,9 +20,3 @@ npm run dev
 ```
 
 Then open http://localhost:3000.
-
-## Open questions
-
-Prices follow the live Square menu (April 2026). Extra topping prices are not
-on the public menu and still need to be read from the Square catalog: My Pie,
-Gluten Free, and half-pie toppings.

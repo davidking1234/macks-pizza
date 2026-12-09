@@ -6,9 +6,8 @@
  * times, once per size).
  *
  * Prices are in cents and include sales tax, as on the printed menu.
- * Price source: the live Square-fed menu, last updated April 17, 2026.
- * Square is the authority on prices. Entries marked UNCONFIRMED are not on
- * the public menu and still need to be read from the Square catalog.
+ * Square is the authority on prices. These were read from the Square catalog
+ * on December 9, 2026.
  */
 
 export type SizeId = "large" | "myPie" | "glutenFree";
@@ -112,15 +111,11 @@ export const toppings: string[] = [
   "Ricotta Cheese",
 ];
 
-/**
- * UNCONFIRMED until read from Square. Whole-pie prices are from the April
- * 2024 printed menu; half-pie prices are from the 2024 menu details document.
- * No gluten free topping price is written down anywhere.
- */
+/** Gluten free pies use the My Pie topping prices in Square. */
 export const extraToppingPrice = {
-  large: { whole: 500, half: 400 },
-  myPie: { whole: 300, half: 300 },
-  glutenFree: null,
+  large: { whole: 500, half: 300 },
+  myPie: { whole: 300, half: 200 },
+  glutenFree: { whole: 300, half: 200 },
   slice: { whole: 100 },
 } as const;
 
