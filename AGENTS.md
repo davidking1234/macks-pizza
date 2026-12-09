@@ -105,8 +105,17 @@ carry free text such as "cut in 10", "quarter broc quarter mb", "to go".
   defined once and offered in three sizes (Large, My Pie, Gluten Free). Square
   stores each pie once per size; mapping to Square item IDs comes with ordering.
 - Prices are stored in cents and include sales tax.
-- Keep the look of the previous site: navy, cream and charcoal (no light blue), vintage family
-  photos, serif type. The layout and code are our own.
+- Keep the look of the previous site for now: navy, cream and charcoal (no
+  light blue), vintage family photos, serif type. The layout and code are our
+  own.
+- The main website design is parked, not final (December 9, 2026). The owner
+  does not want the site to look copied from DineEngine and is discussing
+  three alternative directions (generated with Juice) with the family. The
+  design must be revisited and changed before go-live. Until then build
+  everything in the current look, and keep colours, type and shared pieces in
+  `globals.css` and `src/components/` so the look can be swapped in one place.
+- Square charges New Jersey sales tax (6.625%) as included in the price, so
+  menu prices are what the customer pays.
 
 ## Commands
 
