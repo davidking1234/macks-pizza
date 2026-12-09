@@ -2,7 +2,7 @@
 
 /** The panel that opens when an order on the board is tapped. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, problemMessage } from "@/lib/api";
 import type { BoardOrder } from "@/lib/board";
 import { formatTime } from "@/lib/pickup-times";
@@ -10,9 +10,21 @@ import { formatMoney } from "@/lib/pricing";
 import { formatDay } from "@/lib/time";
 import { useStaff } from "./StaffGate";
 
-type Detail = BoardOrder & { date: string; email?: string; shorthand: string };
+export type OrderDetail = BoardOrder & { date: string; email?: string; shorthand: string };
+type Detail = OrderDetail;
 
-export default function OrderDrawer({ orderId, onClose, onChanged }: { orderId: string; onClose: () => void; onChanged: () => void }) {
+export default function OrderDrawer({
+  orderId,
+  onClose,
+  onChanged,
+  footer,
+}: {
+  orderId: string;
+  onClose: () => void;
+  onChanged: () => void;
+  /** Extra controls under the order (refunds and the log on the order history screen). Call `update` with the order after changing it. */
+  footer?: (order: OrderDetail, update: (order: OrderDetail) => void) => ReactNode;
+}) {
   const staff = useStaff();
   const [order, setOrder] = useState<Detail | null>(null);
   const [text, setText] = useState("");
@@ -173,6 +185,11 @@ export default function OrderDrawer({ orderId, onClose, onChanged }: { orderId: 
             {problem}
           </p>
         )}
+        {order &&
+          footer?.(order, (next) => {
+            setOrder(next);
+            setText(next.shorthand);
+          })}
       </aside>
     </div>
   );
