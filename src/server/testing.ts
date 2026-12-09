@@ -20,6 +20,8 @@ export async function testDb(): Promise<Sql> {
   if (!shared) {
     shared = postgres(url, { prepare: false, max: 5, onnotice: () => {} });
     await shared.unsafe("drop schema public cascade; create schema public;");
+    // scripts/migrate.mjs makes this table before it runs the files, and a file may refer to it.
+    await shared.unsafe("create table schema_migrations (name text primary key, applied_at timestamptz not null default now())");
     const dir = path.join(process.cwd(), "db", "migrations");
     for (const name of (await readdir(dir)).filter((file) => file.endsWith(".sql")).sort()) {
       await shared.unsafe(await readFile(path.join(dir, name), "utf8"));
