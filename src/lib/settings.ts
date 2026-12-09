@@ -72,6 +72,8 @@ export interface Settings {
   soldOut: string[];
   /** Replies to order emails go here. */
   orderEmail: string;
+  /** When Square was last asked for its hours. Set by the server only. */
+  squareHoursCheckedAt: string;
 }
 
 const hour = (h: number, m = 0) => h * 60 + m;
@@ -112,10 +114,11 @@ export const defaultSettings: Settings = {
     closed: true,
     banner: "Closed for the season. See you in Spring 2027!",
     headline: "The 2027 season begins Friday, April 30th.",
-    note: "Online ordering opens when we do.",
+    note: "Thank you for a great season!",
   },
   soldOut: [],
   orderEmail: "mackspizzaofshorders@gmail.com",
+  squareHoursCheckedAt: "",
 };
 
 /** Stored settings over the defaults. Unknown keys are dropped. */

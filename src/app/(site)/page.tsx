@@ -1,8 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
-import { hours, season, site } from "@/data/site";
+import { site } from "@/data/site";
+import { getSiteStatus } from "@/server/site-status";
 
-export default function Home() {
+export default async function Home() {
+  const { season, hours, onlineOrdering } = await getSiteStatus();
   return (
     <>
       <section className="relative flex min-h-[70vh] items-center justify-center overflow-hidden bg-charcoal px-6 py-24 text-center text-white">
@@ -15,14 +17,22 @@ export default function Home() {
           className="object-cover opacity-40"
         />
         <div className="relative max-w-3xl">
-          {season.closed && (
+          {season.closed && season.banner && (
             <p className="text-sm uppercase tracking-widest">
-              {season.closedBanner}
+              {season.banner}
             </p>
           )}
           <h1 className="mt-3 text-4xl font-bold sm:text-6xl">{site.name}</h1>
           <p className="mt-5 text-xl">{site.tagline}</p>
           <div className="mt-8 flex flex-wrap justify-center gap-4">
+            {onlineOrdering && (
+              <Link
+                href="/order"
+                className="rounded-md bg-white px-8 py-3 text-xl font-bold text-navy hover:bg-sand"
+              >
+                Order Online
+              </Link>
+            )}
             <Link
               href="/menu"
               className="rounded-md bg-navy px-8 py-3 text-xl text-white hover:bg-navy/85"
@@ -39,12 +49,10 @@ export default function Home() {
         </div>
       </section>
 
-      {season.closed && (
+      {season.closed && (season.headline || season.note) && (
         <section className="border-y border-navy/15 bg-sand px-6 py-12 text-center text-navy">
-          <h2 className="text-2xl font-bold sm:text-3xl">
-            {season.closedHeadline}
-          </h2>
-          <p className="mt-3 text-2xl italic">{season.closedNote}</p>
+          <h2 className="text-2xl font-bold sm:text-3xl">{season.headline}</h2>
+          <p className="mt-3 text-2xl italic">{season.note}</p>
         </section>
       )}
 
@@ -84,13 +92,13 @@ export default function Home() {
                 Hours
               </h3>
               {season.closed ? (
-                <p className="mt-2">{season.closedHeadline}</p>
+                <p className="mt-2">{season.headline || season.banner}</p>
               ) : (
                 <dl className="mt-2">
-                  {hours.map((h) => (
-                    <div key={h.day} className="flex justify-between gap-4">
-                      <dt className="font-bold">{h.day}</dt>
-                      <dd>{h.hours}</dd>
+                  {hours.map((line) => (
+                    <div key={line.days} className="flex justify-between gap-4">
+                      <dt className="font-bold">{line.days}</dt>
+                      <dd>{line.hours}</dd>
                     </div>
                   ))}
                 </dl>

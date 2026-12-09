@@ -16,6 +16,8 @@ const sql = postgres(url, { onnotice: () => {}, prepare: false });
 
 try {
   await sql`create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())`;
+  // Keep Supabase's public web API out of this table too.
+  await sql`alter table schema_migrations enable row level security`;
   const done = new Set((await sql`select name from schema_migrations`).map((row) => row.name));
   const files = (await readdir(dir)).filter((name) => name.endsWith(".sql")).sort();
   for (const name of files) {

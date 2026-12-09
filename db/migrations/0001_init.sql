@@ -147,13 +147,13 @@ create table day_state (
 );
 
 create function bump_day(day date) returns void
-language sql as $$
+language sql set search_path = public as $$
   insert into day_state (service_date, version) values (day, 1)
   on conflict (service_date) do update set version = day_state.version + 1;
 $$;
 
 create function orders_bump_day() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   if tg_op <> 'INSERT' then
     perform bump_day(old.service_date);
@@ -168,7 +168,7 @@ create trigger orders_bump_day after insert or update or delete on orders
   for each row execute function orders_bump_day();
 
 create function order_items_bump_day() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 declare
   day date;
 begin
@@ -184,7 +184,7 @@ create trigger order_items_bump_day after insert or update or delete on order_it
   for each row execute function order_items_bump_day();
 
 create function closed_blocks_bump_day() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   perform bump_day(coalesce(new.service_date, old.service_date));
   return null;
@@ -234,3 +234,18 @@ alter table day_state enable row level security;
 alter table emails enable row level security;
 alter table activity enable row level security;
 revoke execute on function bump_day(date) from public;
+
+-- Supabase also gives its public roles rights on everything in this schema.
+-- Take them away, now and for anything created later. (A plain Postgres
+-- database, as used in development, has no such roles.)
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on all tables in schema public from anon, authenticated;
+    revoke all on all functions in schema public from anon, authenticated;
+    revoke all on all sequences in schema public from anon, authenticated;
+    alter default privileges in schema public revoke all on tables from anon, authenticated;
+    alter default privileges in schema public revoke all on functions from anon, authenticated;
+    alter default privileges in schema public revoke all on sequences from anon, authenticated;
+  end if;
+end $$;

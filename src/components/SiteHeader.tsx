@@ -1,13 +1,20 @@
 import Image from "next/image";
 import Link from "next/link";
-import { navLinks, season, site } from "@/data/site";
+import { navLinks, site } from "@/data/site";
+import { getSiteStatus } from "@/server/site-status";
 
-export default function SiteHeader() {
+export default async function SiteHeader() {
+  const status = await getSiteStatus();
   return (
     <header>
-      {season.closed && (
+      {status.practice && (
+        <p className="bg-amber-400 px-4 py-1 text-center text-sm font-bold text-charcoal">
+          Practice site. Orders here are pretend and no real card is ever charged.
+        </p>
+      )}
+      {status.season.closed && status.season.banner && (
         <p className="bg-navy px-4 py-2 text-center text-cream">
-          {season.closedBanner}
+          {status.season.banner}
         </p>
       )}
       <div className="bg-charcoal text-white">
@@ -30,6 +37,13 @@ export default function SiteHeader() {
                   </Link>
                 </li>
               ))}
+              {status.onlineOrdering && (
+                <li>
+                  <Link href="/order" className="font-bold hover:underline">
+                    Order Online
+                  </Link>
+                </li>
+              )}
             </ul>
           </nav>
           <a

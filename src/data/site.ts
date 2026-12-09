@@ -1,6 +1,6 @@
 /**
- * Restaurant details and season settings shown across the site.
- * Change the season here when the restaurant opens or closes for the year.
+ * Restaurant details shown across the site. Opening hours and the season
+ * are settings staff change in the admin screens (see `src/lib/settings.ts`).
  */
 
 export const site = {
@@ -19,28 +19,9 @@ export const site = {
   },
 };
 
-export const season = {
-  /** True while the restaurant is shut for the winter. */
-  closed: true,
-  closedBanner: "Closed for the season. See you in Spring 2027!",
-  closedHeadline: "The 2027 season begins Friday, April 30th.",
-  closedNote: "Thank you for a great season!",
-};
-
-export interface DayHours {
-  day: string;
-  hours: string;
-}
-
-/** Hours shown while open. Edit as the schedule changes through the season. */
-export const hours: DayHours[] = [
-  { day: "Friday", hours: "4:00pm – 8:00pm" },
-  { day: "Saturday", hours: "11:30am – 8:00pm" },
-  { day: "Sunday", hours: "11:30am – 8:00pm" },
-];
-
 export const navLinks = [
   { href: "/", label: "Home" },
   { href: "/menu", label: "Our Menu" },
   { href: "/home-bake-pies", label: "Home Bake Pies" },
+  { href: "/gallery", label: "Gallery" },
 ];

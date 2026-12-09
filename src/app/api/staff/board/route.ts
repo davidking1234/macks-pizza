@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { isDay } from "@/lib/time";
 import { now } from "@/server/clock";
 import { db } from "@/server/db";
@@ -5,6 +7,8 @@ import { bad } from "@/server/errors";
 import { dayVersion, loadDay } from "@/server/orders";
 import { requireStaff, route } from "@/server/request";
 import { simulate } from "@/server/simulator";
+import { SITE_STATUS_TAG } from "@/server/site-status";
+import { pullSquareHoursIfDue } from "@/server/square-hours";
 
 /**
  * The order board for a day. The board asks every few seconds with the
@@ -16,6 +20,10 @@ export const GET = route(async (request) => {
   const url = new URL(request.url);
   // On the practice site an open board keeps the simulated night moving.
   await simulate(sql);
+  // After answering, pick up opening hours that were changed in Square.
+  after(async () => {
+    if (await pullSquareHoursIfDue(sql)) revalidateTag(SITE_STATUS_TAG, { expire: 0 });
+  });
   const current = await now(sql);
   const date = url.searchParams.get("date") ?? current.date;
   if (!isDay(date)) throw bad("That day does not look right.");

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { site } from "@/data/site";
 
 export default function SiteFooter() {
@@ -14,6 +15,19 @@ export default function SiteFooter() {
         </a>
       </p>
       <p className="mt-2 text-sm">A Mack family tradition since 1953.</p>
+      <p className="mt-4 text-sm">
+        <Link href="/terms" className="hover:underline">
+          Ordering terms
+        </Link>
+        {" · "}
+        <Link href="/privacy" className="hover:underline">
+          Privacy
+        </Link>
+        {" · "}
+        <Link href="/staff" className="hover:underline">
+          Staff
+        </Link>
+      </p>
     </footer>
   );
 }

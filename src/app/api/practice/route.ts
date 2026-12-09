@@ -1,8 +1,10 @@
+import { revalidateTag } from "next/cache";
 import { isDay } from "@/lib/time";
 import { advancePretendTime, clearPretendTime, now, setPretendRunning } from "@/server/clock";
 import { db } from "@/server/db";
 import { ApiError, bad } from "@/server/errors";
 import { readJson, requireStaff, route } from "@/server/request";
+import { SITE_STATUS_TAG } from "@/server/site-status";
 import { practiceState, resetPractice, simulate, startPracticeNight, stopPracticeNight, updatePracticeNight, type Scenario } from "@/server/simulator";
 
 async function state() {
@@ -53,6 +55,8 @@ export const POST = route(async (request) => {
         autoKitchen: body.autoKitchen === undefined ? undefined : Boolean(body.autoKitchen),
         autoOrders: body.autoOrders === undefined ? undefined : Boolean(body.autoOrders),
       });
+      // Starting a night can open the season, which the public pages show.
+      revalidateTag(SITE_STATUS_TAG, { expire: 0 });
       break;
     }
     case "update":
