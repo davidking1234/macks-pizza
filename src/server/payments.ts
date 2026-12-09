@@ -197,3 +197,23 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
   }
   return { method: "card", paymentId: payment.payment.id, squareOrderId: order.order.id };
 }
+
+/** What the card form in the browser needs. Nothing here is secret. */
+export interface PaymentConfig {
+  mode: PaymentMode;
+  /** Square's public application and location ids, when Square is in use. */
+  applicationId?: string;
+  locationId?: string;
+}
+
+export async function paymentConfig(practice: boolean): Promise<PaymentConfig> {
+  const mode = paymentMode(practice);
+  if (mode !== "square" && mode !== "square-sandbox") return { mode };
+  const applicationId = process.env.SQUARE_APPLICATION_ID;
+  if (!applicationId) return { mode: practice ? "practice" : "off" };
+  try {
+    return { mode, applicationId, locationId: await squareLocationId(mode) };
+  } catch {
+    return { mode: practice ? "practice" : "off" };
+  }
+}

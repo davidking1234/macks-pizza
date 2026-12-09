@@ -20,9 +20,10 @@ type Handler<Context> = (request: Request, context: Context) => Promise<unknown>
  */
 export function route<Context = unknown>(handler: Handler<Context>) {
   return async (request: Request, context: Context): Promise<Response> => {
+    // Everything here depends on the moment it is asked, so never prerender it.
+    // (This stays outside the try: the build stops here on purpose.)
+    await connection();
     try {
-      // Everything here depends on the moment it is asked, so never prerender it.
-      await connection();
       if (!hasDatabase()) throw new ApiError(503, "This site is not connected to its database yet.");
       if (request.method !== "GET" && request.method !== "HEAD") await checkSameSite(request);
       const result = await handler(request, context);

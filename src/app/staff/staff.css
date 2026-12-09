@@ -1,0 +1,162 @@
+/*
+ * The staff screens: plain, dense and quick to read on a kitchen tablet.
+ * They do not follow the public site's look on purpose.
+ */
+.staff {
+  --navy: #153749;
+  --paper: #ffffff;
+  --desk: #eef0f2;
+  --ink: #1b1f23;
+  --muted: #68727c;
+  --line: #d9dde1;
+  --time: #ffe94a;
+  --in: #1d3f8f;
+  --out: #c62828;
+  --online: #0b7a53;
+  --warn: #f2a100;
+  /* Fill the screen exactly: the bar and the entry box stay put and only the
+     board (or the page) scrolls inside. */
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.staff h1, .staff h2, .staff h3 { font-family: inherit; }
+.staff button { font: inherit; cursor: pointer; }
+.staff button:disabled { cursor: default; opacity: 0.5; }
+.staff button:focus-visible, .staff input:focus-visible, .staff textarea:focus-visible, .staff select:focus-visible, .staff a:focus-visible {
+  outline: 3px solid var(--warn);
+  outline-offset: 1px;
+}
+
+/* Top bar */
+.staff .bar { background: var(--navy); color: #fff; padding: 8px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.staff .brand { font-weight: 700; font-size: 17px; color: #fff; text-decoration: none; }
+.staff .practice { background: var(--warn); color: #1b1300; font-weight: 700; font-size: 11px; letter-spacing: 0.08em; padding: 3px 7px; border-radius: 4px; }
+.staff .clock { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.staff .stats { display: flex; gap: 6px; }
+.staff .stat { background: rgba(255, 255, 255, 0.12); border-radius: 6px; padding: 4px 9px; font-size: 13px; white-space: nowrap; }
+.staff .stat b { font-size: 16px; font-variant-numeric: tabular-nums; margin-right: 3px; }
+.staff .tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.staff .tools button, .staff .tools a, .staff .tools select {
+  background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 7px; padding: 7px 11px; font-size: 14px; text-decoration: none;
+}
+.staff .tools select option { color: var(--ink); }
+.staff .tools button:hover, .staff .tools a:hover { background: rgba(255, 255, 255, 0.2); }
+.staff .tools button[aria-pressed="true"], .staff .tools a[aria-current="page"] { background: #fff; color: var(--navy); font-weight: 700; }
+.staff .nav { background: #0f2a38; padding: 0 10px; display: flex; gap: 2px; overflow-x: auto; }
+.staff .nav a { color: #d5e0e6; text-decoration: none; padding: 8px 12px; font-size: 14px; white-space: nowrap; border-bottom: 3px solid transparent; }
+.staff .nav a[aria-current="page"] { color: #fff; border-bottom-color: var(--time); font-weight: 700; }
+.staff .daybar { background: #fff; border-bottom: 1px solid var(--line); padding: 6px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+.staff .daybar button, .staff .btn {
+  background: #fff; color: var(--navy); border: 1px solid var(--navy); border-radius: 7px; padding: 6px 11px; font-size: 14px; text-decoration: none; display: inline-block;
+}
+.staff .btn.primary { background: var(--navy); color: #fff; font-weight: 700; }
+.staff .btn.danger { border-color: var(--out); color: var(--out); }
+.staff .daybar button[aria-pressed="true"] { background: var(--navy); color: #fff; font-weight: 700; }
+.staff .daybar .day { font-weight: 700; font-size: 15px; white-space: nowrap; }
+.staff .notice { background: #fff6d6; border-bottom: 1px solid #e8d48a; padding: 7px 12px; font-size: 14px; }
+.staff .notice.bad { background: #fde8e8; border-color: #f0b4b4; color: #8a1c1c; }
+
+/* The board: the day as a sheet of five-minute blocks */
+.staff .board { flex: 1; min-height: 0; background: var(--paper); }
+.staff .board.columns { column-width: 330px; column-gap: 0; column-fill: auto; column-rule: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; padding: 6px 0; }
+.staff .board.list { overflow-y: auto; }
+.staff .board.list .sheet { max-width: 760px; margin: 0 auto; }
+.staff .board.columns .sheet { display: contents; }
+.staff .block-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px 4px; break-after: avoid; }
+.staff .block-time { background: var(--time); font-weight: 700; font-size: 19px; padding: 1px 6px; font-variant-numeric: tabular-nums; }
+.staff .now-tag { background: var(--out); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 3px; }
+.staff .count { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.staff .count.full { color: var(--out); font-weight: 700; }
+.staff .online-toggle { border: 1px solid var(--line); background: #fff; color: var(--online); border-radius: 5px; font-size: 12px; padding: 3px 7px; white-space: nowrap; }
+.staff .online-toggle.closed { color: var(--out); border-color: var(--out); text-decoration: line-through; }
+.staff .block.is-now .block-head { border-top: 3px solid var(--out); }
+.staff .block.empty .block-head { padding-bottom: 9px; }
+.staff .order { padding: 3px 12px 5px; border-top: 1px dotted var(--line); break-inside: avoid; }
+.staff .order.done { opacity: 0.45; }
+.staff .order.cancelled { opacity: 0.45; text-decoration: line-through; }
+.staff .order.fresh { animation: staff-fresh 2.4s ease-out 3; }
+@keyframes staff-fresh { from { background: #c9f2df; } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .staff .order.fresh { animation: none; background: #e7f8ef; } }
+.staff .row { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.staff .text { font-size: 18px; line-height: 1.2; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.staff .text .flag { color: var(--out); font-size: 12px; font-weight: 700; margin-left: 6px; white-space: nowrap; }
+.staff .stamp { border: 1.5px dashed #b6bdc4; background: transparent; color: #a5adb5; font-weight: 700; font-size: 14px; border-radius: 4px; min-width: 46px; height: 30px; padding: 0 6px; }
+.staff .stamp.on.in { background: var(--in); border: 1.5px solid var(--in); color: #fff; }
+.staff .stamp.on.out { background: var(--out); border: 1.5px solid var(--out); color: #fff; }
+.staff .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 15px; padding: 1px 0 2px; width: 100%; background: none; border: 0; text-align: left; color: inherit; }
+.staff .meta .when { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+.staff .meta .who { font-weight: 700; }
+.staff .meta .more { margin-left: auto; color: var(--muted); font-size: 13px; }
+.staff .chip { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; border-radius: 3px; padding: 2px 5px; white-space: nowrap; }
+.staff .chip.ol { background: var(--online); color: #fff; }
+.staff .chip.paid { border: 1px solid var(--online); color: var(--online); }
+.staff .chip.due { border: 1px solid var(--ink); }
+.staff .chip.table { background: var(--ink); color: #fff; font-size: 13px; }
+.staff .chip.togo { border: 1px solid var(--muted); color: var(--muted); }
+.staff .chip.check { background: var(--out); color: #fff; }
+.staff .empty-day { padding: 40px 16px; text-align: center; color: var(--muted); }
+
+/* Typing an order */
+.staff .entry { background: #fff; border-top: 2px solid var(--navy); padding: 8px 12px 10px; }
+.staff .entry-row { display: flex; gap: 8px; }
+.staff .entry input { flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 9px 11px; border: 1.5px solid var(--navy); border-radius: 7px; }
+.staff .entry button { background: var(--navy); color: #fff; border: 0; border-radius: 7px; padding: 0 18px; font-size: 16px; font-weight: 700; }
+.staff .preview { font-size: 14px; color: var(--muted); min-height: 20px; margin-top: 5px; }
+.staff .preview b { color: var(--ink); }
+.staff .preview .warn { color: var(--out); font-weight: 700; }
+
+/* Panels, forms and tables on the other staff screens */
+.staff .page { flex: 1; overflow-y: auto; padding: 16px; }
+.staff .page > .inner { max-width: 980px; margin: 0 auto; }
+.staff .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+.staff .card h2 { font-size: 18px; margin: 0 0 4px; }
+.staff .card p.help { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+.staff label.field { display: block; font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+.staff label.field span.hint { display: block; font-weight: 400; color: var(--muted); }
+.staff input.input, .staff select.input, .staff textarea.input {
+  font: inherit; font-size: 16px; padding: 8px 10px; border: 1.5px solid #9aa4ad; border-radius: 7px; background: #fff; color: var(--ink); width: 100%; max-width: 420px; display: block; margin-top: 4px;
+}
+.staff input.input.small { max-width: 110px; }
+.staff textarea.input { max-width: none; min-height: 110px; font-size: 18px; }
+.staff table.table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.staff table.table th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 700; padding: 6px 8px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.staff table.table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.staff table.table td.num, .staff table.table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.staff .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.staff .error { color: var(--out); font-weight: 700; font-size: 14px; }
+.staff .ok { color: var(--online); font-weight: 700; font-size: 14px; }
+.staff .muted { color: var(--muted); }
+.staff .switch { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; }
+.staff .switch input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
+.staff .switch b { display: block; }
+.staff .switch span { color: var(--muted); font-size: 14px; }
+
+/* The panel that opens when an order is tapped */
+.staff .scrim { position: fixed; inset: 0; background: rgba(15, 25, 32, 0.45); display: flex; justify-content: flex-end; z-index: 30; }
+.staff .drawer { background: #fff; width: min(440px, 100%); height: 100%; overflow-y: auto; padding: 16px; box-shadow: -6px 0 24px rgba(0, 0, 0, 0.2); }
+.staff .drawer h2 { margin: 0 0 2px; font-size: 20px; }
+.staff .drawer .lines { margin: 10px 0; padding: 0; list-style: none; font-size: 17px; }
+.staff .drawer .lines li { padding: 3px 0; border-bottom: 1px dotted var(--line); display: flex; justify-content: space-between; gap: 10px; }
+
+/* Signing in */
+.staff .signin { margin: auto; width: min(380px, 92%); }
+.staff .signin .card { padding: 22px; }
+.staff .signin h1 { font-size: 22px; margin: 0 0 4px; }
+
+@media (max-width: 560px) {
+  /* One row of tools that slides sideways, so the board keeps the screen. */
+  .staff .daybar { flex-wrap: nowrap; overflow-x: auto; padding: 5px 8px; }
+  .staff .daybar button { white-space: nowrap; flex: none; }
+  .staff .bar { padding: 6px 10px; gap: 6px 10px; }
+  .staff .text { font-size: 17px; }
+  .staff .tools { margin-left: 0; }
+  .staff .stats .stat { padding: 3px 7px; }
+  .staff .page { padding: 10px; }
+}

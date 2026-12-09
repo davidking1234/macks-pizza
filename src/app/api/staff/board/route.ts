@@ -1,0 +1,27 @@
+import { isDay } from "@/lib/time";
+import { now } from "@/server/clock";
+import { db } from "@/server/db";
+import { bad } from "@/server/errors";
+import { dayVersion, loadDay } from "@/server/orders";
+import { requireStaff, route } from "@/server/request";
+import { simulate } from "@/server/simulator";
+
+/**
+ * The order board for a day. The board asks every few seconds with the
+ * version it already has (`v`); when nothing changed the answer is tiny.
+ */
+export const GET = route(async (request) => {
+  await requireStaff();
+  const sql = db();
+  const url = new URL(request.url);
+  // On the practice site an open board keeps the simulated night moving.
+  await simulate(sql);
+  const current = await now(sql);
+  const date = url.searchParams.get("date") ?? current.date;
+  if (!isDay(date)) throw bad("That day does not look right.");
+  const known = url.searchParams.get("v");
+  if (known !== null && Number(known) === (await dayVersion(sql, date))) {
+    return { same: true, now: { date: current.date, minutes: current.minutes, pretend: current.pretend } };
+  }
+  return loadDay(sql, date, current);
+});

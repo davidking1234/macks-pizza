@@ -42,11 +42,10 @@ can try it.
 ## How ordering works
 
 From the family's requirements (`docs/reference/ordering-requirements.docx`)
-and the owner's answers on December 9, 2026. Built and tested so far, all in
-`src/lib/`: the timing rules (`pickup-times.ts`), what an order is made of
-(`order.ts`), pricing from the menu (`pricing.ts`) and the shorthand reader
-and writer (`shorthand.ts`, tested against lines from the 2026 order log).
-No screens, database or payments yet.
+and the owner's answers on December 9, 2026. The rules live in `src/lib/`
+(timing in `pickup-times.ts`, pricing in `pricing.ts`, the shorthand reader in
+`shorthand.ts`, tested against lines from the 2026 order log) and are applied
+by `src/server/orders.ts`.
 
 Today every order is typed into one shared Google Doc that all kitchen
 devices watch. The doc is a list of five-minute blocks (11:35 to 9:20). Each
@@ -143,10 +142,10 @@ Online ordering:
   must call.
 - Slices and fountain drinks are in-person only.
 - Gluten free notice, shown on the menu beside the Gluten Free size, when a
-  gluten free pie is added to an order, and on the confirmation: "Our gluten
-  free pies are made on a gluten free crust in a kitchen that also uses wheat
-  flour. Cross-contamination can happen, so we cannot guarantee any pie is
-  gluten free or safe for guests with celiac disease."
+  gluten free pie is added to an order, and on the confirmation. The owner
+  asked for it short, about one line: "Made in a kitchen that uses wheat
+  flour. We cannot guarantee it is gluten free or safe for celiac disease."
+  (`glutenFreeNotice` in `src/lib/order-check.ts`.)
 
 Ordering inside the restaurant:
 
@@ -191,25 +190,72 @@ Services:
   location, `2X82K8K5FFDJT`). The real Square account must not be changed
   during the build; the practice site uses Square's test mode.
 
+## How the code is organised
+
+- Data is in Postgres, reached only from the server through `db()` in
+  `src/server/db.ts` (the `postgres` package, plain SQL). `DATABASE_URL` is a
+  local database in development and tests and Supabase on the practice and
+  live sites. Every table has row level security on with no policies, so
+  Supabase's public web API can read nothing. Schema changes are new files in
+  `db/migrations/`, applied by `npm run db:migrate`.
+- `src/lib/` is plain logic that runs in the browser and on the server.
+  `src/server/` is server only: `orders.ts` (placing, changing, cancelling),
+  `auth.ts` (sign-in), `payments.ts`, `emails.ts`, `settings.ts`, `clock.ts`,
+  `simulator.ts`, `reports.ts`.
+- Every page is a static shell. Anything that depends on who is asking or on
+  live data is a client component that calls a route under `src/app/api/`
+  with `api()` from `src/lib/api.ts`. Route handlers are wrapped in `route()`
+  from `src/server/request.ts`: return a value and it is sent as JSON; throw
+  `ApiError` (or `bad()`) with a message written for the person and it is
+  sent as `{ error }`. Never read the database from a page or layout, and
+  never use `export const dynamic` or `revalidate` (Cache Components is on).
+- Sign-in is our own: scrypt password hashes, random session tokens stored
+  only as SHA-256, httpOnly cookies (`macks_staff`, `macks_customer`).
+  `requireStaff("manager")` in a route checks the role.
+- Staff screens live under `/staff`, wrapped in `StaffGate` (sign-in and
+  role) and `StaffFrame` (top bar and links), styled by
+  `src/app/staff/staff.css`: plain and dense on purpose, not the public
+  site's look. The public pages are in `src/app/(site)/`.
+- Money is whole cents including tax. A day is `"2027-07-09"`, a time of day
+  is minutes since midnight at the restaurant (`src/lib/time.ts`). Ask
+  `now(sql)` in `src/server/clock.ts` for the time, never `new Date()`, so
+  the practice clock works.
+- Nothing a browser sends is trusted: `checkItems` in `src/lib/order-check.ts`
+  rebuilds every order from the menu and the server prices it.
+- Practice mode is a property of the database (`practice_clock.enabled`), not
+  of the code: the practice site and the live site run the same build.
+  Payments on a practice database are pretend (test card 4111 1111 1111 1111)
+  or Square's sandbox, never real.
+- Words on screen are for restaurant staff and customers, not developers:
+  plain English, no jargon.
+
 ## Commands
 
-- `npm run dev`: local server
+- `npm run dev`: local server. It needs a database:
+  `service postgresql start`, then
+  `export DATABASE_URL=postgres://postgres:postgres@localhost:5432/macks_dev`,
+  `npm run db:migrate`, and once
+  `node scripts/practice-setup.mjs --password macks-dev-1` to make it a
+  practice database with logins `david`, `bob`, `jodi` and `kitchen`.
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: run all
-  four before committing; CI runs the same.
+  four before committing; CI runs the same. `npm test` uses the local
+  `macks_test` database (or `TEST_DATABASE_URL`) and wipes it.
 
 ## Layout
 
-- `src/app/`: pages (App Router)
-- `src/components/`: shared pieces (header, footer, menu board)
+- `src/app/(site)/`: public pages. `src/app/staff/`: staff screens.
+  `src/app/api/`: everything the screens ask the server.
+- `src/components/`: shared pieces (header, footer, menu board);
+  `src/components/staff/`: the order board and staff pieces
 - `src/lib/`: ordering logic with tests beside it
+- `src/server/`: database, sign-in, orders, payments, practice night
+- `db/migrations/`: the database schema. `scripts/`: set-up scripts
 - `src/data/menu.ts`: menu, toppings and prices
-- `src/data/site.ts`: address, phone, hours and season settings
+- `src/data/site.ts`: address, phone and links
 - `public/brand/`: logos
 - `public/photos/`: family and food photos
 - `docs/reference/`: source documents from the family (printed menu, menu
   details, ordering requirements)
-
-<!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
 

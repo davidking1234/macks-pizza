@@ -170,3 +170,168 @@ export function pickupWindow(settings: Settings, day: string): PickupWindow | nu
   const lastBlock = Math.floor((hours.close - settings.lastPickupBeforeCloseMinutes) / size) * size;
   return lastBlock >= firstBlock ? { firstBlock, lastBlock } : null;
 }
+
+/** A problem with a settings change, worded for staff. */
+export class SettingsProblem extends Error {}
+
+export type SettingsRole = "employee" | "manager" | "admin";
+
+/** Which settings each role may change. Higher roles include the lower ones. */
+export const settingsByRole: Record<SettingsRole, (keyof Settings)[]> = {
+  employee: ["soldOut"],
+  manager: [
+    "piesPerBlock",
+    "pickupLeadMinutes",
+    "inPersonLeadMinutes",
+    "firstPickupAfterOpenMinutes",
+    "lastPickupBeforeCloseMinutes",
+    "weeklyHours",
+    "specialDays",
+  ],
+  admin: [
+    "preorderDays",
+    "maxPiesPerOnlineOrder",
+    "cancelCutoffMinutes",
+    "tipPercents",
+    "onlineOrdering",
+    "dineInPhoneOrdering",
+    "walkInPhoneOrdering",
+    "dineInPayment",
+    "season",
+    "orderEmail",
+  ],
+};
+
+export function settingsAllowed(role: SettingsRole): Set<keyof Settings> {
+  const allowed = new Set<keyof Settings>(settingsByRole.employee);
+  if (role !== "employee") for (const key of settingsByRole.manager) allowed.add(key);
+  if (role === "admin") for (const key of settingsByRole.admin) allowed.add(key);
+  return allowed;
+}
+
+function whole(value: unknown, label: string, min: number, max: number): number {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < min || number > max) {
+    throw new SettingsProblem(`${label} must be a whole number from ${min} to ${max}.`);
+  }
+  return number;
+}
+
+function openHours(value: unknown, label: string): OpenHours | null {
+  if (value === null) return null;
+  const input = value as Partial<OpenHours> | undefined;
+  const open = whole(input?.open, `${label} opening time`, 0, 1439);
+  const close = whole(input?.close, `${label} closing time`, 0, 1439);
+  if (close <= open) throw new SettingsProblem(`${label}: closing time must be after opening time.`);
+  return { open, close };
+}
+
+const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const isDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/**
+ * Checks settings typed into the admin screen and returns them tidied, or
+ * throws a SettingsProblem that says what to fix.
+ */
+export function checkSettings(changes: Record<string, unknown>): Partial<Settings> {
+  const result: Partial<Settings> = {};
+  for (const [key, value] of Object.entries(changes)) {
+    switch (key as keyof Settings) {
+      case "piesPerBlock": {
+        if (!Array.isArray(value) || value.length !== 7) throw new SettingsProblem("Pies per block needs all seven days.");
+        result.piesPerBlock = value.map((entry: Partial<BlockLimits>, index) => {
+          const max = whole(entry?.max, `${dayNames[index]} maximum`, 1, 60);
+          const min = whole(entry?.min, `${dayNames[index]} minimum`, 0, 60);
+          if (min > max) throw new SettingsProblem(`${dayNames[index]}: the minimum cannot be more than the maximum.`);
+          return { max, min };
+        });
+        break;
+      }
+      case "pickupLeadMinutes":
+        result.pickupLeadMinutes = whole(value, "Pickup lead time", 0, 180);
+        break;
+      case "inPersonLeadMinutes":
+        result.inPersonLeadMinutes = whole(value, "In-person lead time", 0, 120);
+        break;
+      case "preorderDays":
+        result.preorderDays = whole(value, "Days ahead", 0, 30);
+        break;
+      case "maxPiesPerOnlineOrder":
+        result.maxPiesPerOnlineOrder = whole(value, "Most pies per online order", 1, 50);
+        break;
+      case "cancelCutoffMinutes":
+        result.cancelCutoffMinutes = whole(value, "Cancel cut-off", 0, 1440);
+        break;
+      case "firstPickupAfterOpenMinutes":
+        result.firstPickupAfterOpenMinutes = whole(value, "First pickup after opening", 0, 120);
+        break;
+      case "lastPickupBeforeCloseMinutes":
+        result.lastPickupBeforeCloseMinutes = whole(value, "Last pickup before closing", 0, 120);
+        break;
+      case "tipPercents": {
+        if (!Array.isArray(value) || value.length < 1 || value.length > 4) throw new SettingsProblem("Give between one and four tip choices.");
+        result.tipPercents = value.map((entry) => whole(entry, "Tip percent", 1, 50));
+        break;
+      }
+      case "onlineOrdering":
+      case "dineInPhoneOrdering":
+      case "walkInPhoneOrdering":
+        result[key as "onlineOrdering"] = Boolean(value);
+        break;
+      case "dineInPayment":
+        if (value !== "phone" && value !== "reader") throw new SettingsProblem("Choose how tables pay.");
+        result.dineInPayment = value;
+        break;
+      case "weeklyHours": {
+        if (!Array.isArray(value) || value.length !== 7) throw new SettingsProblem("Hours need all seven days.");
+        result.weeklyHours = value.map((entry, index) => openHours(entry, dayNames[index]));
+        break;
+      }
+      case "specialDays": {
+        if (!Array.isArray(value) || value.length > 100) throw new SettingsProblem("That is too many special days.");
+        const seen = new Set<string>();
+        result.specialDays = value.map((entry: Partial<SpecialDay>) => {
+          if (!isDate(entry?.date)) throw new SettingsProblem("Each special day needs a date.");
+          if (seen.has(entry.date)) throw new SettingsProblem(`${entry.date} is listed twice.`);
+          seen.add(entry.date);
+          const note = entry.note ? String(entry.note).slice(0, 120) : undefined;
+          return { date: entry.date, hours: openHours(entry.hours ?? null, entry.date), ...(note ? { note } : {}) };
+        });
+        result.specialDays.sort((a, b) => a.date.localeCompare(b.date));
+        break;
+      }
+      case "season": {
+        const input = (value ?? {}) as Partial<Season>;
+        for (const date of [input.opensOn, input.closesOn]) {
+          if (date !== undefined && date !== "" && !isDate(date)) throw new SettingsProblem("Season dates need to be real dates.");
+        }
+        if (input.opensOn && input.closesOn && input.closesOn < input.opensOn) {
+          throw new SettingsProblem("The season cannot close before it opens.");
+        }
+        result.season = {
+          closed: Boolean(input.closed),
+          ...(input.opensOn ? { opensOn: input.opensOn } : {}),
+          ...(input.closesOn ? { closesOn: input.closesOn } : {}),
+          banner: String(input.banner ?? "").slice(0, 200),
+          headline: String(input.headline ?? "").slice(0, 200),
+          note: String(input.note ?? "").slice(0, 300),
+        };
+        break;
+      }
+      case "soldOut": {
+        if (!Array.isArray(value) || value.length > 80) throw new SettingsProblem("The sold out list could not be read.");
+        result.soldOut = [...new Set(value.map(String))];
+        break;
+      }
+      case "orderEmail": {
+        const email = String(value ?? "").trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new SettingsProblem("Please enter a valid email address.");
+        result.orderEmail = email;
+        break;
+      }
+      default:
+        throw new SettingsProblem(`Unknown setting: ${key}.`);
+    }
+  }
+  return result;
+}

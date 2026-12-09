@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { IM_Fell_DW_Pica, Merriweather } from "next/font/google";
-import SiteFooter from "@/components/SiteFooter";
-import SiteHeader from "@/components/SiteHeader";
 import "./globals.css";
 
 const heading = Merriweather({
@@ -27,17 +25,11 @@ export const metadata: Metadata = {
   icons: { icon: "/brand/favicon.svg" },
 };
 
+/** The public pages add the site header and footer in `(site)/layout.tsx`; the staff screens have their own in `staff/layout.tsx`. */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${heading.variable} ${body.variable} h-full antialiased`}
-    >
-      <body className="flex min-h-full flex-col">
-        <SiteHeader />
-        <main className="flex-1">{children}</main>
-        <SiteFooter />
-      </body>
+    <html lang="en" className={`${heading.variable} ${body.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
 }

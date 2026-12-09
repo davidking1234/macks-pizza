@@ -1,0 +1,19 @@
+import { db } from "@/server/db";
+import { requireStaff, route } from "@/server/request";
+
+/** The newest emails the site wrote to customers. */
+export const GET = route(async () => {
+  await requireStaff();
+  const emails = await db()<{ id: string; to_email: string; subject: string; body_text: string; created_at: Date; sent_at: Date | null }[]>`
+    select id, to_email, subject, body_text, created_at, sent_at from emails order by created_at desc limit 100`;
+  return {
+    emails: emails.map((email) => ({
+      id: email.id,
+      to: email.to_email,
+      subject: email.subject,
+      body: email.body_text,
+      createdAt: email.created_at.toISOString(),
+      sent: Boolean(email.sent_at),
+    })),
+  };
+});
