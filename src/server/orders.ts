@@ -955,6 +955,8 @@ export async function searchOrders(
 ): Promise<(BoardOrder & { date: string; email?: string })[]> {
   const text = filter.text?.trim();
   const like = text ? `%${text.replace(/[%_]/g, "")}%` : null;
+  // One day is listed whole, so its totals are right on the busiest night. A search shows the newest.
+  const limit = filter.date && !text ? 2000 : Math.min(filter.limit ?? 200, 500);
   const found = await ordersWhere(
     sql,
     sql`o.status <> 'pending'
@@ -962,7 +964,7 @@ export async function searchOrders(
       ${filter.from ? sql`and o.service_date >= ${filter.from}` : sql``}
       ${filter.to ? sql`and o.service_date <= ${filter.to}` : sql``}
       ${like ? sql`and (o.name ilike ${like} or o.phone ilike ${like} or o.email ilike ${like} or o.code ilike ${like} or o.raw_text ilike ${like})` : sql``}
-      order by o.service_date desc, o.time_min desc limit ${Math.min(filter.limit ?? 200, 500)}`,
+      order by o.service_date desc, o.time_min desc limit ${limit}`,
   );
   return found.map((entry) => ({ ...entry.order, date: entry.row.service_date, email: entry.row.email ?? undefined }));
 }

@@ -13,6 +13,7 @@ import {
   placeInPersonOrder,
   placeOnlineOrder,
   refundOrder,
+  searchOrders,
   setBlockClosed,
   setItemStage,
   setOrderDone,
@@ -244,6 +245,20 @@ describe("orders typed by staff", () => {
     const afterStamp = (await loadDay(sql, FRIDAY)).version;
     expect(afterAdd).toBeGreaterThan(before);
     expect(afterStamp).toBeGreaterThan(afterAdd);
+  });
+});
+
+describe("order history", () => {
+  it("lists a whole day however busy it was, and searches by name across days", async () => {
+    for (let index = 0; index < 205; index += 1) {
+      await createStaffOrder(sql, { text: `P 6${String(index % 60).padStart(2, "0")} Guest${index}`, date: FRIDAY, actor: employee });
+    }
+    await createStaffOrder(sql, { text: "P 615 Kowalski", date: FRIDAY, actor: employee });
+    await createStaffOrder(sql, { text: "P 630 Kowalski", date: SATURDAY, actor: employee });
+    expect(await searchOrders(sql, { date: FRIDAY })).toHaveLength(206);
+    const found = await searchOrders(sql, { text: "kowal" });
+    expect(found.map((order) => order.date).sort()).toEqual([FRIDAY, SATURDAY]);
+    expect(await searchOrders(sql, { text: "guest" })).toHaveLength(200);
   });
 });
 
