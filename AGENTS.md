@@ -190,6 +190,10 @@ Services:
 - Database: Supabase project `macks-pizza-practice` (ref
   `hqlnjjcjbosxploqrusg`, organization DK Apps, region us-east-1). A separate
   project will hold live data at go-live.
+- The deployed practice site (https://macks-pizza.vercel.app) reaches the
+  database as its own login, `macks_site` (see `db/site-login.sql`), through
+  Supabase's Shared pooler. The owner's Mac has the Vercel and Supabase
+  command-line tools signed in; `DATABASE_URL` was set from there.
 - Hosting: Vercel, connected to this repository. Payments: Square (one
   location, `2X82K8K5FFDJT`). The real Square account must not be changed
   during the build; the practice site uses Square's test mode.
@@ -306,7 +310,6 @@ Services:
 
 Needs the owner (he enters keys himself, never in chat):
 
-- `DATABASE_URL` in Vercel, so the deployed practice site can reach Supabase.
 - A Square developer application; its Sandbox access token and application
   ID in Vercel as `SQUARE_ACCESS_TOKEN` and `SQUARE_APPLICATION_ID`
   (`SQUARE_ENVIRONMENT` left unset). Until then the practice site takes the
