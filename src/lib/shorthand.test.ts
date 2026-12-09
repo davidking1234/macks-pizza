@@ -79,18 +79,29 @@ describe("items", () => {
     expect(pie.toppings).toEqual([{ name: "Pepperoni", portion: "whole" }]);
   });
 
-  it("flags different halves and quarters for a price check", () => {
+  it("charges each half as half of that whole pie", () => {
+    // The owner's rule: a half special on a plain pie is $28 plus half of $12.
+    expect(parseOrder("P ½ bw").price).toEqual({ amount: 3400, unsure: false });
+    expect(parseOrder("P ½ w yy").price).toEqual({ amount: 3000, unsure: false });
+    expect(parseOrder("Mp ½ ga ½ pep").price).toEqual({ amount: 1500 + 450 + 200, unsure: false });
+
     const halves = parseOrder("P ½ ws ric yy ½ gn yy cut in 10");
-    expect(halves.price).toEqual({ amount: 4000, unsure: true });
-    expect(halves.lines[0].warnings).toContain("Check the price of this one");
+    expect(halves.price).toEqual({ amount: 4000, unsure: false });
     expect(toShorthand(halves.items[0])).toBe("P ½ ws ric ½ gn yy cut in 10");
+  });
 
-    const halfWhite = parseOrder("P ½ w yy");
-    expect(halfWhite.price).toEqual({ amount: 3000, unsure: true });
-
+  it("flags quarters for a price check", () => {
     const quarters = parseOrder("P quarter broc quarter mb");
     expect(quarters.price.unsure).toBe(true);
+    expect(quarters.lines[0].warnings).toContain("Check the price of this one");
     expect((quarters.items[0] as PieItem).notes).toEqual(["quarter broc", "quarter mb"]);
+  });
+
+  it("reads lightly well done as its own request", () => {
+    const [pie] = parseOrder("P ½ pep ½ mush lite wd 532").items as PieItem[];
+    expect(pie.options).toEqual(["Lightly well done"]);
+    expect(toShorthand(pie)).toBe("P ½ pep ½ mush lite wd");
+    expect(toShorthand(parseOrder("Gf pep lt chz").items[0])).toBe("Gf pep lt chz");
   });
 
   it("reads slices, drinks and counts", () => {

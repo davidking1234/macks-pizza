@@ -123,7 +123,8 @@ export const extraToppingPrice = {
 export const pieOptions = {
   redOnly: ["Extra cheese", "Light cheese", "No cheese", "Extra sauce", "Light sauce"],
   whiteOnly: ["No ricotta", "No garlic", "No seasoning", "Extra ricotta", "Extra garlic", "Extra seasoning"],
-  cooking: ["Well done", "Lightly cooked", "Half baked (not cut)"],
+  /** "Lightly well done" is cooked a little longer than usual, short of well done. */
+  cooking: ["Well done", "Lightly well done", "Lightly cooked", "Half baked (not cut)"],
   cutting: ["Double cut", "Not cut"],
 } as const;
 

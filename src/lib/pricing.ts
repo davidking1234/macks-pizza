@@ -1,9 +1,9 @@
 /**
  * Prices an order from the menu in `src/data/menu.ts`.
  *
- * A price can be "unsure": the menu has no rule for it (two different
- * specialty halves, quarters), so the figure is a best guess that staff should
- * check. Online ordering never offers anything with an unsure price.
+ * A price can be "unsure": the menu has no rule for it (quarters), so the
+ * figure is a best guess that staff should check. Online ordering never
+ * offers anything with an unsure price.
  */
 
 import {
@@ -57,10 +57,10 @@ export function pricePie(pie: PieItem): Price {
   let each: number;
 
   if (pie.left || pie.right) {
-    // Two different halves: the menu has no rule, so average the two whole
-    // prices and ask staff to check.
+    // Two different halves: each half costs half of what that whole pie
+    // would. A half special on a plain large pie is $28 plus half of the $12
+    // difference, $34 (the owner's rule, December 2026).
     each = Math.round((styleWholePrice(pie.left, pie) + styleWholePrice(pie.right, pie)) / 2);
-    unsure = true;
   } else if (pie.specialty) {
     each = specialtyPrice[pie.size];
   } else {

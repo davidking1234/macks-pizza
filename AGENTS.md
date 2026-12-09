@@ -88,11 +88,10 @@ Timing rules (all numbers are staff settings):
 
 Staff will type phone orders in the same shorthand they use today, and the
 system turns each line into a priced order. The reader never refuses a line:
-unknown words become the name or a note. Prices the menu has no rule for (two
-different halves, quarters) are estimated and flagged for staff, and an
-amount staff type ("$56") overrides ours. From the log: a half white on a
-plain large pie was charged $30 (the average of the two pies), and ricotta and
-garlic on a white pie are not charged.
+unknown words become the name or a note. Prices the menu has no rule for
+(quarters) are estimated and flagged for staff, and an
+amount staff type ("$56") overrides ours. Ricotta and garlic on a white pie
+are not charged.
 
 Seating: booths b1-b4, tables t1-t4, c1-c4, outside o1-o4.
 
@@ -124,6 +123,73 @@ carry free text such as "cut in 10", "quarter broc quarter mb", "to go".
   `globals.css` and `src/components/` so the look can be swapped in one place.
 - Square charges New Jersey sales tax (6.625%) as included in the price, so
   menu prices are what the customer pays.
+
+## Agreed with the owner (December 9, 2026)
+
+Online ordering:
+
+- Tips are offered at checkout, optional, nothing pre-selected: 10%, 15%,
+  20% or a custom amount.
+- Confirmation on screen and by email. The shop has a dedicated email address
+  for online orders. Text messages may come later.
+- Customers can pre-order up to 7 days ahead.
+- At most 10 pies per online order; larger orders are told to call.
+- Toppings can go on the whole pie or either half. Half specials are allowed
+  online too. Each half costs half of what that whole pie would: a half
+  special on a plain large pie is $28 plus half of the $12 difference, $34.
+  Quarters stay phone-only and are flagged for a price check.
+- Customers can cancel online, with an automatic refund, until a cut-off
+  before the pickup time (a setting, 2 hours by default). After that they
+  must call.
+- Slices and fountain drinks are in-person only.
+- Gluten free notice, shown on the menu beside the Gluten Free size, when a
+  gluten free pie is added to an order, and on the confirmation: "Our gluten
+  free pies are made on a gluten free crust in a kitchen that also uses wheat
+  flour. Cross-contamination can happen, so we cannot guarantee any pie is
+  gluten free or safe for guests with celiac disease."
+
+Ordering inside the restaurant:
+
+- Phone ordering for dine-in (a QR code per table) and walk-in is built in
+  full but is not a launch priority. Admin switches: dine-in phone ordering
+  on or off; and, when on, whether guests may pay on their phone or must pay
+  at the Square reader. The owner's boss (Bob) decides the settings.
+
+Staff:
+
+- Kitchen devices share one kitchen login that stays signed in.
+- Three roles. Employee: see the board, stamp IN and OUT, enter, change and
+  cancel orders, remove pickup times from online ordering, mark items sold
+  out. Manager: also change hours, pies per block and lead times. Admin: also
+  refunds, logins, the ordering switches above, season mode and reports.
+- Pies per block by default: Monday to Thursday 10, Friday and Saturday 20,
+  Sunday 15. Easy to change in the admin screen.
+- No printing. Online orders appear on the board only.
+- Shorthand: "gf" is a gluten free pie. "lite wd" is lightly well done (a
+  little longer than usual, short of well done). "lt chz" is light cheese.
+
+Practice site:
+
+- Logins for David King, Bob Moloney and Jodi Adamchak. In practice mode each
+  can switch between customer, employee, manager and admin.
+- Fake money through Square's test mode, and a simulator for a busy night.
+
+Working method:
+
+- Claude merges finished work into `main` once lint, type checks, tests and
+  the build pass. No review is needed while the product is not live.
+- The owner wants Claude to do as much as possible without involving him.
+  Never ask for keys or passwords in chat; he enters secrets himself in the
+  service's own settings page.
+
+Services:
+
+- Database: Supabase project `macks-pizza-practice` (ref
+  `hqlnjjcjbosxploqrusg`, organization DK Apps, region us-east-1). A separate
+  project will hold live data at go-live.
+- Hosting: Vercel, connected to this repository. Payments: Square (one
+  location, `2X82K8K5FFDJT`). The real Square account must not be changed
+  during the build; the practice site uses Square's test mode.
 
 ## Commands
 

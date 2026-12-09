@@ -250,6 +250,9 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
   take(/\bol\b/i, () => {
     order.online = true;
   });
+  take(/\b(?:lt|lite|light|lightly)\s*(?:wd|well\s*done)\b/i, () => {
+    pieOptions.push("Lightly well done");
+  });
   take(/\b(?:lt|lite|light)\s*(?:chz|cheese)\b/i, () => {
     pieOptions.push("Light cheese");
   });
@@ -455,7 +458,14 @@ export function parseOrder(text: string): ParsedOrder {
 }
 
 const codeForTopping = Object.fromEntries(Object.entries(toppingCodes).map(([code, name]) => [name, code]));
-const codeForOption = Object.fromEntries(Object.entries(optionCodes).map(([code, name]) => [name, code]));
+const codeForOption: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(optionCodes).map(([code, name]) => [name, code])),
+  "Lightly well done": "lite wd",
+  "Light cheese": "lt chz",
+  "No cheese": "no chz",
+  "Extra sauce": "xtra sce",
+  "Light sauce": "lt sce",
+};
 const headForSize: Record<SizeId, string> = { large: "P", myPie: "Mp", glutenFree: "Gf" };
 
 function specialtyCode(id: string, base: PieBase): string {
