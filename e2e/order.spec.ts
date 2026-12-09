@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { call, staff, startNight } from "./helpers";
+import { call, plainPie, refused, staff, startNight } from "./helpers";
 
 /**
  * The customer's own pages, clicked through the way a customer would: build a
@@ -22,11 +22,14 @@ interface BoardOrder {
 test.describe.configure({ mode: "serial" });
 
 let boss: BrowserContext;
+/** The key printed in each table's code, as a guest's phone gets it by scanning. */
+let keys: Record<string, string>;
 
 test.beforeAll(async ({ browser }) => {
   boss = await staff(browser);
   await startNight(boss.request);
   await call(boss.request, "/api/staff/settings", { dineInPhoneOrdering: true, walkInPhoneOrdering: true, dineInPayment: "reader" });
+  keys = (await call<{ keys: Record<string, string> }>(boss.request, "/api/staff/tables")).keys;
 });
 
 test.afterAll(async () => {
@@ -208,12 +211,51 @@ test("a customer makes an account, orders with details filled in, and cancels fr
   expect(errors).toEqual([]);
 });
 
+test("a customer who forgot their password gets a link by email and chooses a new one", async ({ page }) => {
+  const email = `forgetful${Date.now()}@example.com`;
+  await call(page.request, "/api/account/register", { name: "Fran Forgetful", email, password: "pizza-pie-1" });
+  await call(page.request, "/api/account/logout", {});
+
+  await page.goto("/account");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Forgot your password?" }).click();
+  await expect(page.getByRole("heading", { name: "Forgot Your Password?" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  await expect(page.getByText("Check your email.")).toBeVisible();
+
+  // The practice site sends no email, so the bosses can read it, link and all, on the Emails screen.
+  const { emails } = await call<{ emails: { to: string; body: string }[] }>(boss.request, "/api/staff/emails");
+  const link = /https?:\/\/[^\s]+(\/account\?reset=[A-Za-z0-9_-]+)/.exec(emails.find((sent) => sent.to === email)?.body ?? "")?.[1];
+  expect(link).toBeTruthy();
+
+  await page.goto(link!);
+  await expect(page.getByRole("heading", { name: "Choose a New Password" })).toBeVisible();
+  await page.getByLabel("New password").fill("pizza-pie-2");
+  await page.getByRole("button", { name: "Save my new password" }).click();
+  await expect(page.getByRole("heading", { name: "My Account" })).toBeVisible();
+  await expect(page.getByText("Hello, Fran Forgetful.")).toBeVisible();
+  expect(page.url()).not.toContain("reset=");
+
+  // The link is spent, and the new password is the one that works.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.goto(link!);
+  await page.getByLabel("New password").fill("pizza-pie-3");
+  await page.getByRole("button", { name: "Save my new password" }).click();
+  await expect(page.getByText(/used or is more than an hour old/)).toBeVisible();
+  await page.getByRole("button", { name: "Back to sign in" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("pizza-pie-2");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Hello, Fran Forgetful.")).toBeVisible();
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test("a table orders slices and pays the server later", async ({ page }) => {
     const errors = watch(page);
-    await page.goto("/t/b2");
+    await page.goto(`/t/b2?k=${keys.b2}`);
     await expect(page.getByRole("heading", { name: "Order at Your Table" })).toBeVisible();
     await page.getByRole("button", { name: /^Slice/ }).click();
     await expect(page.getByRole("heading", { name: "Slice", exact: true })).toBeVisible();
@@ -239,7 +281,7 @@ test.describe("on a phone", () => {
 
   test("a table pays on the phone when the restaurant has that switched on", async ({ page }) => {
     await call(boss.request, "/api/staff/settings", { dineInPayment: "phone" });
-    await page.goto("/t/o4");
+    await page.goto(`/t/o4?k=${keys.o4}`);
     await expect(page.getByRole("heading", { name: "Order at Your Table" })).toBeVisible();
     await page.getByRole("button", { name: /^Traditional Pie/ }).click();
     await page.getByRole("button", { name: "Add to order" }).click();
@@ -254,7 +296,7 @@ test.describe("on a phone", () => {
   });
 
   test("a walk-in orders a slice at the counter", async ({ page }) => {
-    await page.goto("/counter");
+    await page.goto(`/counter?k=${keys.counter}`);
     await expect(page.getByRole("heading", { name: "Order at the Counter" })).toBeVisible();
     await page.getByRole("button", { name: /^Slice/ }).click();
     await page.getByRole("button", { name: "Add to order" }).click();
@@ -267,11 +309,48 @@ test.describe("on a phone", () => {
     expect((await boardOrder("Walk In Wendy"))?.paid).toBe(true);
   });
 
+  test("an address typed without scanning the table's code cannot order", async ({ page, request }) => {
+    await page.goto("/t/b3");
+    await expect(page.getByText(/This code is out of date/)).toBeVisible();
+    await page.goto(`/t/b3?k=${keys.b2}`);
+    await expect(page.getByText(/This code is out of date/)).toBeVisible();
+
+    // Nor can a script that skips the page.
+    const answer = await refused(request, "/api/table/order", {
+      mode: "dineIn",
+      table: "b3",
+      items: [plainPie],
+      name: "Not Here",
+      pay: "later",
+      idempotencyKey: `e2e-no-key-${Date.now()}-0000000000`,
+    });
+    expect(answer.status).toBe(403);
+    expect(await boardOrder("Not Here")).toBeUndefined();
+  });
+
+  test("making new codes stops the old ones working", async ({ browser, page }) => {
+    const admin = await browser.newPage({ storageState: await boss.storageState() });
+    admin.on("dialog", (dialog) => void dialog.accept());
+    await admin.goto("/staff/tables");
+    await expect(admin.locator(".code-card")).toHaveCount(17);
+    await admin.getByRole("button", { name: "Make new codes" }).click();
+    await expect
+      .poll(async () => (await call<{ keys: Record<string, string> }>(boss.request, "/api/staff/tables")).keys.b2)
+      .not.toBe(keys.b2);
+    await admin.close();
+
+    await page.goto(`/t/b2?k=${keys.b2}`);
+    await expect(page.getByText(/This code is out of date/)).toBeVisible();
+    keys = (await call<{ keys: Record<string, string> }>(boss.request, "/api/staff/tables")).keys;
+    await page.goto(`/t/b2?k=${keys.b2}`);
+    await expect(page.getByRole("button", { name: /^Slice/ })).toBeVisible();
+  });
+
   test("a table that is not ours, or ordering switched off, is explained", async ({ page }) => {
     await page.goto("/t/zz9");
     await expect(page.getByText("We could not tell which table you are at.")).toBeVisible();
     await call(boss.request, "/api/staff/settings", { dineInPhoneOrdering: false });
-    await page.goto("/t/b2");
+    await page.goto(`/t/b2?k=${keys.b2}`);
     await expect(page.getByText("Ordering by phone is not switched on")).toBeVisible();
   });
 

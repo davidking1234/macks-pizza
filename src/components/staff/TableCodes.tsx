@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { create as createCode } from "qrcode";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api } from "@/lib/api";
+import { api, problemMessage } from "@/lib/api";
 import type { Settings } from "@/lib/settings";
 import { StaffFrame } from "./StaffGate";
 
@@ -67,16 +67,36 @@ export default function TableCodes() {
     () => "",
   );
   const [settings, setSettings] = useState<Settings | null>(null);
+  // Each code carries a key, so only someone who scanned it can order for that table.
+  const [keys, setKeys] = useState<Record<string, string> | null>(null);
+  const [problem, setProblem] = useState("");
+  const [renewing, setRenewing] = useState(false);
 
   useEffect(() => {
     let alive = true;
     api<{ settings: Settings }>("/api/staff/settings")
       .then((data) => alive && setSettings(data.settings))
       .catch(() => {});
+    api<{ keys: Record<string, string> }>("/api/staff/tables")
+      .then((data) => alive && setKeys(data.keys))
+      .catch((error) => alive && setProblem(problemMessage(error)));
     return () => {
       alive = false;
     };
   }, []);
+
+  async function renew() {
+    if (!window.confirm("Make new codes? Every code already printed stops working, so all of them must be printed and put out again.")) return;
+    setRenewing(true);
+    setProblem("");
+    try {
+      setKeys((await api<{ keys: Record<string, string> }>("/api/staff/tables", { action: "renew" })).keys);
+    } catch (error) {
+      setProblem(problemMessage(error));
+    } finally {
+      setRenewing(false);
+    }
+  }
 
   return (
     <StaffFrame>
@@ -97,21 +117,31 @@ export default function TableCodes() {
               </p>
             )}
             <div className="actions">
-              <button type="button" className="btn primary" onClick={() => window.print()} disabled={!origin}>
+              <button type="button" className="btn primary" onClick={() => window.print()} disabled={!origin || !keys}>
                 Print the codes
               </button>
               <span className="muted">Six to a page. The codes point at {origin ? origin.replace(/^https?:\/\//, "") : "this site"}.</span>
             </div>
+            <p className="help">
+              Each code holds its own key, so orders can only come from a phone that scanned it. If the codes are ever copied or misused, make new ones: the
+              old ones stop working at once.
+            </p>
+            {problem && <p className="locked">{problem}</p>}
+            <div className="actions">
+              <button type="button" className="btn" onClick={() => void renew()} disabled={renewing || !keys}>
+                {renewing ? "Making new codes…" : "Make new codes"}
+              </button>
+            </div>
           </div>
           <div className="codes">
             {origin &&
+              keys &&
               places.map((place) => (
                 <div className="code-card" key={place.id}>
                   <div className="code-shop">Mack&apos;s Pizza</div>
                   <div className="code-name">{place.name}</div>
-                  <Code text={`${origin}${place.path}`} />
+                  <Code text={`${origin}${place.path}?k=${keys[place.id] ?? ""}`} />
                   <div className="code-line">{place.line}</div>
-                  <div className="code-link">{`${origin.replace(/^https?:\/\//, "")}${place.path}`}</div>
                 </div>
               ))}
           </div>

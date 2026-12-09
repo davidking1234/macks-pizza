@@ -7,6 +7,8 @@ import {
   loginCustomer,
   loginStaff,
   registerCustomer,
+  requestPasswordReset,
+  resetPassword,
   setActingRole,
   staffFromToken,
   updateStaff,
@@ -104,5 +106,70 @@ describe("customer accounts", () => {
     await expect(loginCustomer(sql, { email: "pat@example.com", password: "nope", ip })).rejects.toMatchObject({ status: 401 });
     const again = await loginCustomer(sql, { email: "pat@example.com", password: "pizza-night-1", ip });
     expect(await customerFromToken(sql, again.token)).not.toBeNull();
+  });
+});
+
+describe("a forgotten password", () => {
+  const origin = "https://example.test";
+  const account = { email: "casey@example.com", name: "Casey Mack", password: "pizza-pie-1" };
+
+  /** The secret in the newest emailed link. */
+  async function emailedToken(): Promise<string> {
+    const [email] = await sql<{ to_email: string; body_text: string }[]>`select to_email, body_text from emails order by created_at desc limit 1`;
+    expect(email.to_email).toBe(account.email);
+    return /\/account\?reset=([A-Za-z0-9_-]+)/.exec(email.body_text)![1];
+  }
+
+  it("emails a link that sets a new password once, and signs other devices out", async () => {
+    const old = await registerCustomer(sql, account);
+    expect(await requestPasswordReset(sql, { email: " Casey@Example.com ", origin })).toBe(true);
+    const token = await emailedToken();
+
+    await expect(resetPassword(sql, { token, password: "short" })).rejects.toThrow(/8 characters/);
+    const session = await resetPassword(sql, { token, password: "pizza-pie-2" });
+    expect((await customerFromToken(sql, session.token))?.email).toBe(account.email);
+    expect(await customerFromToken(sql, old.token)).toBeNull();
+    await expect(loginCustomer(sql, { email: account.email, password: "pizza-pie-1", ip })).rejects.toMatchObject({ status: 401 });
+    await loginCustomer(sql, { email: account.email, password: "pizza-pie-2", ip });
+
+    // The link works once.
+    await expect(resetPassword(sql, { token, password: "pizza-pie-3" })).rejects.toThrow(/used or is more than an hour old/);
+  });
+
+  it("stores only a fingerprint of the link, and refuses a made-up or old one", async () => {
+    await registerCustomer(sql, account);
+    await requestPasswordReset(sql, { email: account.email, origin });
+    const token = await emailedToken();
+    const [row] = await sql<{ token_hash: string }[]>`select token_hash from password_resets`;
+    expect(row.token_hash).not.toContain(token);
+
+    await expect(resetPassword(sql, { token: "made-up", password: "pizza-pie-2" })).rejects.toMatchObject({ status: 400 });
+    await sql`update password_resets set expires_at = now() - interval '1 minute'`;
+    await expect(resetPassword(sql, { token, password: "pizza-pie-2" })).rejects.toThrow(/hour old/);
+    await loginCustomer(sql, { email: account.email, password: "pizza-pie-1", ip });
+  });
+
+  it("uses one link at most when it is sent twice at the same moment", async () => {
+    await registerCustomer(sql, account);
+    await requestPasswordReset(sql, { email: account.email, origin });
+    const token = await emailedToken();
+    const results = await Promise.allSettled([
+      resetPassword(sql, { token, password: "pizza-pie-2" }),
+      resetPassword(sql, { token, password: "pizza-pie-3" }),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  });
+
+  it("writes nothing for an email with no account, and at most three links an hour", async () => {
+    expect(await requestPasswordReset(sql, { email: "nobody@example.com", origin })).toBe(false);
+    expect(await sql`select 1 from emails`).toHaveLength(0);
+
+    await registerCustomer(sql, account);
+    for (let go = 0; go < 5; go += 1) await requestPasswordReset(sql, { email: account.email, origin });
+    expect(await sql`select 1 from emails`).toHaveLength(3);
+    // A new link does not stop an earlier one working, but using one ends them all.
+    const token = await emailedToken();
+    await resetPassword(sql, { token, password: "pizza-pie-2" });
+    expect(await sql`select 1 from password_resets where used_at is null`).toHaveLength(0);
   });
 });

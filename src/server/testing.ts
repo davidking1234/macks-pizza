@@ -9,6 +9,7 @@ import postgres from "postgres";
 import { defaultSettings, type Settings } from "@/lib/settings";
 import { setPretendTime } from "./clock";
 import type { Sql } from "./db";
+import { keyFor } from "./table-keys";
 
 const url = process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/macks_test";
 
@@ -25,12 +26,15 @@ export async function testDb(): Promise<Sql> {
     }
   }
   await shared.unsafe(`
-    truncate orders, order_items, closed_blocks, day_state, emails, activity, sessions, login_attempts, staff, customers cascade;
-    update settings set data = '{}'::jsonb;
+    truncate orders, order_items, closed_blocks, day_state, emails, activity, sessions, login_attempts, password_resets, staff, customers cascade;
+    update settings set data = '{}'::jsonb, table_secret = 'test-table-secret';
     update practice_clock set enabled = true, pretend_time = null, set_at = null, running = true, speed = 1, sim = null;
   `);
   return shared;
 }
+
+/** The key a guest would have from scanning the code at this table (or "counter"). */
+export const testTableKey = (place: string) => keyFor("test-table-secret", place);
 
 export async function closeTestDb(): Promise<void> {
   await shared?.end();

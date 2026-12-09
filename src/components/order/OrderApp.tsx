@@ -17,6 +17,7 @@ import { addLine, cartCount, cartPies, cartTotal, replaceLine, setHalfStyles, se
 import type { Account, CustomerInfo, OrderConfig, PaymentConfig, PlacedOrder, TableConfig } from "@/lib/customer-api";
 import { newPie, type PieItem, type SliceItem } from "@/lib/order";
 import { tableName } from "@/lib/tables";
+import { tableKey } from "./table-key";
 import { useCart } from "./cart-store";
 import CartLines, { cartProblem } from "./CartLines";
 import Checkout, { type CheckoutForm } from "./Checkout";
@@ -44,7 +45,8 @@ export interface Shop {
   customer: CustomerInfo | null;
 }
 
-async function loadShop(kind: OrderWhere["kind"]): Promise<Shop> {
+async function loadShop(where: OrderWhere): Promise<Shop> {
+  const kind = where.kind;
   if (kind === "pickup") {
     const config = await api<OrderConfig>("/api/order/config");
     return {
@@ -59,8 +61,9 @@ async function loadShop(kind: OrderWhere["kind"]): Promise<Shop> {
       customer: config.customer,
     };
   }
+  const table = where.kind === "dineIn" ? where.table : "";
   const [config, account] = await Promise.all([
-    api<TableConfig>(`/api/table/config?mode=${kind}`),
+    api<TableConfig>(`/api/table/config?mode=${kind}&table=${table}&k=${encodeURIComponent(tableKey(table || "counter"))}`),
     api<Account>("/api/account").catch(() => null),
   ]);
   return {
@@ -96,6 +99,7 @@ export default function OrderApp({ where }: { where: OrderWhere }) {
 
 function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDivElement | null> }) {
   const kind = where.kind;
+  const table = where.kind === "dineIn" ? where.table : undefined;
   const pickup = kind === "pickup";
   const mode = pickup ? "pickup" : "inPerson";
   const router = useRouter();
@@ -112,7 +116,7 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
   const [form, setForm] = useState<CheckoutForm>({ name: "", phone: "", email: "", tip: { kind: "unset" } });
 
   const load = useCallback(() => {
-    loadShop(kind)
+    loadShop(kind === "dineIn" ? { kind, table: table! } : { kind })
       .then((found) => {
         setShop(found);
         setLoadProblem("");
@@ -122,7 +126,7 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
         }
       })
       .catch((error) => setLoadProblem(problemMessage(error)));
-  }, [kind]);
+  }, [kind, table]);
   useEffect(load, [load]);
 
   const view: View =
@@ -179,19 +183,18 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
           <p className="font-bold">
             {shop.closedMessage || (pickup ? "Online ordering is off right now." : "Ordering by phone is not available right now.")}
           </p>
-          <p className="mt-2">
-            {pickup ? (
-              <>
-                To order, please call us at{" "}
-                <a href={site.phone.href} className="whitespace-nowrap underline">
-                  {site.phone.display}
-                </a>
-                .
-              </>
-            ) : (
-              "Please order with our staff."
-            )}
-          </p>
+          {pickup ? (
+            <p className="mt-2">
+              To order, please call us at{" "}
+              <a href={site.phone.href} className="whitespace-nowrap underline">
+                {site.phone.display}
+              </a>
+              .
+            </p>
+          ) : (
+            // Most of the reasons already say to order with staff.
+            !/staff/i.test(shop.closedMessage ?? "") && <p className="mt-2">Please order with our staff.</p>
+          )}
         </Notice>
         <p className="mt-6">
           <Link href="/menu" className={linkClass}>

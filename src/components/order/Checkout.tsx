@@ -12,6 +12,7 @@ import { cartItems, cartPies, cartTotal, newOrderKey, tipAmount, type CartLine, 
 import type { PickupTimes, PlacedOrder } from "@/lib/customer-api";
 import { formatClock, formatDay } from "@/lib/time";
 import { tableName } from "@/lib/tables";
+import { tableKey } from "./table-key";
 import { site } from "@/data/site";
 import CardForm, { canPayByCard, type CardHandle } from "./CardForm";
 import CartLines, { cartProblem } from "./CartLines";
@@ -136,6 +137,7 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
         : {
             mode: where.kind,
             table: where.kind === "dineIn" ? where.table : undefined,
+            tableKey: tableKey(where.kind === "dineIn" ? where.table : "counter"),
             items,
             name: form.name,
             email: (payNow && form.email.trim()) || undefined,

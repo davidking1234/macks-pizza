@@ -24,7 +24,7 @@ import {
   type OnlineOrderInput,
 } from "./orders";
 import { paymentMode, PRACTICE_CARD_OK } from "./payments";
-import { at, closeTestDb, FRIDAY, openAt, SATURDAY, testDb } from "./testing";
+import { at, closeTestDb, FRIDAY, openAt, SATURDAY, testDb, testTableKey } from "./testing";
 
 let sql: Sql;
 let counter = 0;
@@ -259,6 +259,7 @@ describe("the same request arriving twice", () => {
     const table = {
       mode: "dineIn" as const,
       table: "b2",
+      tableKey: testTableKey("b2"),
       items: [newPie("myPie")],
       name: "Sam",
       pay: "card",
@@ -326,6 +327,7 @@ describe("other fixes", () => {
     await placeInPersonOrder(sql, {
       mode: "dineIn",
       table: "b2",
+      tableKey: testTableKey("b2"),
       items: [newPie("large")],
       name: "Sam",
       pay: "later",
@@ -344,6 +346,7 @@ describe("other fixes", () => {
     const big = {
       mode: "dineIn" as const,
       table: "b2",
+      tableKey: testTableKey("b2"),
       items: [{ ...newPie("large"), quantity: 13 }],
       name: "Sam",
       pay: "later",

@@ -19,6 +19,7 @@ import {
 import { priceItem } from "@/lib/pricing";
 import { hoursOn, pickupWindow, timingFor, type Settings } from "@/lib/settings";
 import { parseOrder, toShorthand } from "@/lib/shorthand";
+import { TABLES } from "@/lib/tables";
 import { addDays, daysBetween, isDay, restaurantTime } from "@/lib/time";
 import { cleanEmail, cleanName, cleanPhone } from "./auth";
 import { now as clockNow, type Now } from "./clock";
@@ -28,8 +29,9 @@ import { ApiError, bad } from "./errors";
 import { hashToken, newCode } from "./passwords";
 import { charge, findPayment, PaymentUnknown, paymentMode, refund, SquareUnreachable, type ChargeLine, type ChargeResult } from "./payments";
 import { getSettings } from "./settings";
+import { COUNTER, scanAgain, tableKeyRight } from "./table-keys";
 
-export const TABLES = ["b1", "b2", "b3", "b4", "t1", "t2", "t3", "t4", "c1", "c2", "c3", "c4", "o1", "o2", "o3", "o4"];
+export { TABLES };
 
 /** An online order holds its time this long while the card is charged. */
 const HOLD_MINUTES = 10;
@@ -615,6 +617,8 @@ export async function placeOnlineOrder(sql: Sql, input: OnlineOrderInput): Promi
 export interface InPersonOrderInput {
   mode: "dineIn" | "walkIn";
   table?: unknown;
+  /** The key from the code the guest scanned (see table-keys.ts). */
+  tableKey?: unknown;
   items: unknown;
   name: unknown;
   email?: unknown;
@@ -653,6 +657,7 @@ export async function placeInPersonOrder(sql: Sql, input: InPersonOrderInput): P
 
   const table = input.mode === "dineIn" ? String(input.table ?? "").toLowerCase() : undefined;
   if (input.mode === "dineIn" && !TABLES.includes(table!)) throw bad("We could not tell which table you are at. Please scan the code on your table again.");
+  if (!(await tableKeyRight(sql, table ?? COUNTER, input.tableKey))) throw new ApiError(403, scanAgain);
   const items = checked(input.items, "inPerson", settings);
   const name = cleanName(input.name);
   const email = input.email ? cleanEmail(input.email) : undefined;

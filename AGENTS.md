@@ -260,7 +260,17 @@ Services:
   hours are sent to Square, Square's are pulled in, and a failed send is
   remembered and retried. Sending only happens with Square keys present.
 - A new member of staff must choose their own password at first sign-in;
-  changing a password signs out that person's other devices.
+  changing a password signs out that person's other devices. A customer who
+  forgot theirs gets an emailed link (`requestPasswordReset`, `resetPassword`
+  in `auth.ts`): one hour, one use, stored only as a hash.
+- Each table's printed code opens `/t/b2?k=<key>`, and the counter's
+  `/counter?k=<key>`. The keys are worked out from one secret beside the
+  settings (`src/server/table-keys.ts`), and an in-person order without the
+  right key is refused, so only someone who scanned a code can order for that
+  table. "Make new codes" on the Table codes screen changes the secret and
+  every printed code stops working. The phone keeps the key
+  (`src/components/order/table-key.ts`) because the order pages rewrite the
+  address between steps.
 - Words on screen are for restaurant staff and customers, not developers:
   plain English, no jargon.
 
@@ -273,14 +283,14 @@ Services:
   `node scripts/practice-setup.mjs --password macks-dev-1` to make it a
   practice database with logins `david`, `bob`, `jodi` and `kitchen`.
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: run all
-  four before committing; CI runs the same. `npm test` uses the local
+  four before committing; CI runs the same. `typecheck` first writes the
+  route types (`next typegen`), which `LayoutProps` and friends come from. `npm test` uses the local
   `macks_test` database (or `TEST_DATABASE_URL`) and wipes it.
 - `npm run test:e2e`: the browser tests in `e2e/` (see `e2e/README.md`). They
   build the site, start it on port 3210 and wipe the `macks_e2e` database. A
   server left running on 3210 is reused, so stop it after changing code
   (`fuser -k 3210/tcp`). Run them before merging anything that touches
   ordering, the board or the staff screens; CI runs them as the `browser` job.
-- After adding a route, `npx next typegen` refreshes the route types.
 - `node scripts/add-login.mjs`: the first admin login on a new database.
   `node scripts/practice-setup.mjs`: turns an empty database into a practice
   site (it refuses one that holds real card orders).
@@ -309,13 +319,11 @@ Not yet proven or built:
   payment, refund and hours change, and fix what differs, before trusting it.
 - Sending email for real, and trying the pages on real phones and tablets.
 - The new website design (see Decisions).
-- Customers cannot reset a forgotten password yet.
-- Table QR codes carry only the table name, so someone who knows the address
-  could send an order to a table from elsewhere. Limits and the pay-later
-  default keep the damage small; a secret per table would close it.
 - A declined card leaves an unpaid open order in Square's records.
-- The order email holds the cancel link, and `emails.body_text` stores it in
-  clear text (staff see it masked).
+- Order emails hold the cancel link and reset emails the reset link, and
+  `emails.body_text` stores them in clear text. Staff see them masked, except
+  for an admin on a practice site that sends no email, who sees them whole so
+  the family can follow them.
 
 ## Layout
 

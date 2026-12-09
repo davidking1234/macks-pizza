@@ -5,6 +5,7 @@
  * stored, so a copy of the database cannot be used to sign in.
  */
 
+import { saveEmail } from "./emails";
 import { ApiError, bad } from "./errors";
 import type { Db } from "./db";
 import { hashPassword, hashToken, newToken, verifyPassword } from "./passwords";
@@ -345,4 +346,55 @@ export async function updateCustomer(
     // A new password signs every other device out.
     await sql`delete from sessions where customer_id = ${id} and id::text <> ${keepSessionId ?? ""}`;
   }
+}
+
+// A forgotten password
+
+const RESET_MINUTES = 60;
+
+/**
+ * Emails a link for choosing a new password, if there is an account with
+ * that email. The answer is the same either way, so this cannot be used to
+ * find out who has an account. Returns whether a link was written (for tests).
+ */
+export async function requestPasswordReset(sql: Db, input: { email: unknown; origin: string }): Promise<boolean> {
+  const email = cleanEmail(input.email);
+  const [customer] = await sql<{ id: string; name: string }[]>`select id, name from customers where email = ${email}`;
+  if (!customer) return false;
+  // At most three links an hour to one address, however many places ask.
+  const [recent] = await sql<{ count: number }[]>`
+    select count(*)::int as count from password_resets where customer_id = ${customer.id} and created_at > now() - interval '1 hour'`;
+  if (recent.count >= 3) return false;
+
+  const token = newToken();
+  await sql`delete from password_resets where expires_at < now() - interval '1 day'`;
+  await sql`
+    insert into password_resets (token_hash, customer_id, expires_at)
+    values (${hashToken(token)}, ${customer.id}, now() + make_interval(mins => ${RESET_MINUTES}))`;
+  await saveEmail(sql, {
+    to: email,
+    subject: "Choose a new password for your Mack's account",
+    body:
+      `Hi ${customer.name},\n\nSomeone asked to choose a new password for your Mack's Pizza account. ` +
+      `If that was you, open this link within the hour:\n\n${input.origin}/account?reset=${token}\n\n` +
+      `If it was not you, you can ignore this email. Your password stays as it is.\n\nMack's Pizza of Stone Harbor\n`,
+  });
+  return true;
+}
+
+/** Sets the new password from an emailed link, signs out every device, and signs this one in. */
+export async function resetPassword(sql: Db, input: { token: unknown; password: unknown }): Promise<{ token: string; days: number }> {
+  const password = checkPassword(input.password);
+  const expired = "That link has been used or is more than an hour old. Please ask for a new one.";
+  // Claiming the link and using it are one step, so it cannot be used twice at once.
+  const [reset] = await sql<{ customer_id: string }[]>`
+    update password_resets set used_at = now()
+    where token_hash = ${hashToken(String(input.token ?? ""))} and used_at is null and expires_at > now()
+    returning customer_id`;
+  if (!reset) throw bad(expired);
+  await sql`update customers set password_hash = ${await hashPassword(password)} where id = ${reset.customer_id}`;
+  await sql`delete from sessions where customer_id = ${reset.customer_id}`;
+  // Any other link still waiting for this customer is dead too.
+  await sql`update password_resets set used_at = now() where customer_id = ${reset.customer_id} and used_at is null`;
+  return startSession(sql, { customerId: reset.customer_id }, CUSTOMER_DAYS);
 }

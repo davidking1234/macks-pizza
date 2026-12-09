@@ -21,7 +21,8 @@ import {
   type OnlineOrderInput,
 } from "./orders";
 import { PRACTICE_CARD_DECLINED, PRACTICE_CARD_OK } from "./payments";
-import { at, closeTestDb, FRIDAY, openAt, SATURDAY, testDb } from "./testing";
+import { renewTableKeys, tableKeys } from "./table-keys";
+import { at, closeTestDb, FRIDAY, openAt, SATURDAY, testDb, testTableKey } from "./testing";
 
 let sql: Sql;
 let counter = 0;
@@ -267,6 +268,7 @@ describe("ordering from a phone in the restaurant", () => {
   const table = (changes = {}) => ({
     mode: "dineIn" as const,
     table: "b2",
+    tableKey: testTableKey("b2"),
     items: [newPie("myPie"), { type: "slice", quantity: 2, toppings: ["Pepperoni"] }, { type: "simple", itemId: "fountain", quantity: 1 }],
     name: "Sam",
     pay: "later",
@@ -287,11 +289,30 @@ describe("ordering from a phone in the restaurant", () => {
     expect(order).toMatchObject({ kind: "dineIn", table: "b2", paid: false, total: 1500 + 1200 + 300 });
   });
 
+  it("only takes an order that carries the key from that table's printed code", async () => {
+    await openAt(sql, at(17, 0), { dineInPhoneOrdering: true, walkInPhoneOrdering: true, dineInPayment: "reader" });
+    await expect(placeInPersonOrder(sql, table({ tableKey: undefined }))).rejects.toMatchObject({ status: 403 });
+    // Another table's key does not work here, and nor does the counter's.
+    await expect(placeInPersonOrder(sql, table({ tableKey: testTableKey("b3") }))).rejects.toMatchObject({ status: 403 });
+    await expect(placeInPersonOrder(sql, table({ tableKey: testTableKey("counter") }))).rejects.toMatchObject({ status: 403 });
+    expect((await loadDay(sql, FRIDAY)).orders).toHaveLength(0);
+
+    // Making new codes stops every old one working.
+    const keys = await tableKeys(sql);
+    expect(keys.b2).toBe(testTableKey("b2"));
+    expect(Object.keys(keys)).toHaveLength(17);
+    const fresh = await renewTableKeys(sql);
+    expect(fresh.b2).not.toBe(keys.b2);
+    await expect(placeInPersonOrder(sql, table())).rejects.toThrow(/out of date/);
+    await placeInPersonOrder(sql, table({ tableKey: fresh.b2 }));
+    expect((await loadDay(sql, FRIDAY)).orders).toHaveLength(1);
+  });
+
   it("takes payment on the phone when that is switched on, and always for walk-ins", async () => {
     await openAt(sql, at(17, 0), { dineInPhoneOrdering: true, walkInPhoneOrdering: true, dineInPayment: "phone" });
     await expect(placeInPersonOrder(sql, table())).rejects.toThrow(/refresh/);
     await placeInPersonOrder(sql, table({ pay: "card", sourceId: `practice:${PRACTICE_CARD_OK}`, tipCents: 300 }));
-    await placeInPersonOrder(sql, table({ mode: "walkIn", table: undefined, pay: "card", sourceId: `practice:${PRACTICE_CARD_OK}` }));
+    await placeInPersonOrder(sql, table({ mode: "walkIn", table: undefined, tableKey: testTableKey("counter"), pay: "card", sourceId: `practice:${PRACTICE_CARD_OK}` }));
     const orders = (await loadDay(sql, FRIDAY)).orders;
     expect(orders.map((order) => [order.kind, order.paid, order.table])).toEqual([
       ["dineIn", true, "b2"],

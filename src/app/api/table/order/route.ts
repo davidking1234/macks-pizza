@@ -19,6 +19,7 @@ export const POST = route(async (request) => {
   return placeInPersonOrder(sql, {
     mode: body.mode === "walkIn" ? "walkIn" : "dineIn",
     table: body.table,
+    tableKey: body.tableKey,
     items: body.items,
     name: body.name,
     email: body.email,

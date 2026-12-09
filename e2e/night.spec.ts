@@ -85,8 +85,11 @@ test("nobody else can open the order without its link", async ({ browser }) => {
   await stranger.close();
 });
 
-test("the customer is sent a confirmation", async () => {
-  const { emails } = await call<{ emails: { to: string; subject: string; body: string }[] }>(boss.request, "/api/staff/emails");
+test("the customer is sent a confirmation", async ({ browser }) => {
+  // Seen by an employee: only an admin on a practice site that sends no email sees the links whole.
+  const employee = await staff(browser, "kitchen");
+  const { emails } = await call<{ emails: { to: string; subject: string; body: string }[] }>(employee.request, "/api/staff/emails");
+  await employee.close();
   const email = emails.find((entry) => entry.to === "pat@example.com");
   expect(email, "confirmation for pat@example.com").toBeTruthy();
   expect(email!.body).toContain("7:00");
@@ -154,10 +157,10 @@ test("both pies come out and the order is finished", async () => {
 });
 
 test("staff type a phone order in shorthand and it joins the board", async () => {
-  await board.getByLabel("Type an order in shorthand").fill("P 1/2 pep / Mp ga 715 Kelly");
-  await expect(board.locator(".preview")).toContainText("Kelly");
+  await board.getByLabel("Type an order in shorthand").fill("P 1/2 pep / Mp ga 715 Zielinski");
+  await expect(board.locator(".preview")).toContainText("Zielinski");
   await board.getByRole("button", { name: "Add" }).click();
-  const order = orderOnBoard("Kelly");
+  const order = orderOnBoard("Zielinski");
   await expect(order).toBeVisible();
   await expect(order.locator(".row")).toHaveCount(2);
   // A phone order is paid at the register, so the board shows what is owed.
@@ -167,7 +170,7 @@ test("staff type a phone order in shorthand and it joins the board", async () =>
 test("a second screen in the kitchen sees the same board without reloading", async () => {
   const second = await boss.newPage();
   await second.goto("/staff");
-  await expect(second.locator(".order", { hasText: "Kelly" })).toBeVisible();
+  await expect(second.locator(".order", { hasText: "Zielinski" })).toBeVisible();
 
   await call(guest.request, "/api/order", orderBody({ name: "Lee Late", email: "lee@example.com", block: at(20, 0) }));
   // Both screens pick the new order up on their own within a few seconds.
@@ -222,7 +225,7 @@ test("the sales report for the night adds up", async () => {
     `/api/staff/reports?from=${FRIDAY}&to=${FRIDAY}`,
   );
   const day = await call<Board>(boss.request, `/api/staff/board?date=${FRIDAY}`);
-  const typed = ["Pat Tester", "Dana Double", "Lee Late", "Kelly"];
+  const typed = ["Pat Tester", "Dana Double", "Lee Late", "Zielinski"];
   for (const name of typed) expect(day.orders.some((order) => order.name === name), `${name} on the board`).toBe(true);
 
   expect(report.totals.cancelled).toBe(1);
@@ -234,7 +237,7 @@ test("the kitchen login sees the board but not the bosses' screens", async ({ br
   const context = await browser.newContext();
   const page = await context.newPage();
   await signIn(page, "kitchen");
-  await expect(page.locator(".order", { hasText: "Kelly" })).toBeVisible();
+  await expect(page.locator(".order", { hasText: "Zielinski" })).toBeVisible();
   expect((await refused(context.request, "/api/staff/reports")).status).toBe(403);
   expect((await refused(context.request, "/api/staff/logins")).status).toBe(403);
   expect((await refused(context.request, "/api/staff/settings", { season: { closed: true } })).status).toBe(403);

@@ -8,7 +8,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { api, problemMessage } from "@/lib/api";
 import { groupSame, orderAgain } from "@/lib/cart";
 import { describeItem } from "@/lib/describe";
@@ -36,8 +36,108 @@ async function restaurantToday(): Promise<string> {
   }
 }
 
+/** Asks for the email address and sends a link for choosing a new password. */
+function Forgot({ email: startEmail, onBack }: { email: string; onBack: () => void }) {
+  const [email, setEmail] = useState(startEmail);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (sending) return;
+    setSending(true);
+    setProblem("");
+    try {
+      await api("/api/account/reset", { email });
+      setSent(true);
+    } catch (error) {
+      setProblem(problemMessage(error));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <OrderPage narrow>
+      <PageTitle>Forgot Your Password?</PageTitle>
+      <Panel className="mt-6">
+        {sent ? (
+          <Notice>
+            <p className="font-bold">Check your email.</p>
+            <p className="mt-1">
+              If there is an account for {email.trim()}, we have sent it a link for choosing a new password. The link works for one hour.
+            </p>
+          </Notice>
+        ) : (
+          <form className="space-y-4" onSubmit={submit} noValidate>
+            <p>Enter the email address of your account and we will send you a link for choosing a new password.</p>
+            <Field label="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={setEmail} />
+            {problem && <Notice tone="problem">{problem}</Notice>}
+            <Button type="submit" className="w-full" disabled={sending}>
+              {sending ? "One moment…" : "Email me a link"}
+            </Button>
+          </form>
+        )}
+      </Panel>
+      <p className="mt-6">
+        <Button look="secondary" onClick={onBack}>
+          Back to sign in
+        </Button>
+      </p>
+    </OrderPage>
+  );
+}
+
+/** Where the emailed link leads: choose the new password, and be signed in. */
+function NewPassword({ token, onDone }: { token: string; onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (sending) return;
+    if (password.length < 8) {
+      setProblem("Passwords need at least 8 characters.");
+      return;
+    }
+    setSending(true);
+    setProblem("");
+    try {
+      await api("/api/account/reset", { token, password });
+      onDone();
+    } catch (error) {
+      setProblem(problemMessage(error));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <OrderPage narrow>
+      <PageTitle>Choose a New Password</PageTitle>
+      <Panel className="mt-6">
+        <form className="space-y-4" onSubmit={submit} noValidate>
+          <Field label="New password" type="password" autoComplete="new-password" value={password} onChange={setPassword} hint="At least 8 characters." />
+          {problem && <Notice tone="problem">{problem}</Notice>}
+          <Button type="submit" className="w-full" disabled={sending}>
+            {sending ? "One moment…" : "Save my new password"}
+          </Button>
+        </form>
+      </Panel>
+      <p className="mt-6">
+        <Button look="secondary" onClick={onDone}>
+          Back to sign in
+        </Button>
+      </p>
+    </OrderPage>
+  );
+}
+
 function SignIn({ onDone }: { onDone: () => void }) {
   const [creating, setCreating] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
@@ -75,6 +175,8 @@ function SignIn({ onDone }: { onDone: () => void }) {
     }
   }
 
+  if (forgot) return <Forgot email={form.email} onBack={() => setForgot(false)} />;
+
   return (
     <OrderPage narrow>
       <PageTitle>{creating ? "Create an Account" : "Sign In"}</PageTitle>
@@ -111,6 +213,13 @@ function SignIn({ onDone }: { onDone: () => void }) {
           <Button type="submit" className="w-full" disabled={sending}>
             {sending ? "One moment…" : creating ? "Create my account" : "Sign in"}
           </Button>
+          {!creating && (
+            <p className="text-center">
+              <button type="button" className={`cursor-pointer ${linkClass}`} onClick={() => setForgot(true)}>
+                Forgot your password?
+              </button>
+            </p>
+          )}
         </form>
       </Panel>
       <p className="mt-6">
@@ -292,8 +401,16 @@ function Details({ customer, onSaved }: { customer: CustomerInfo; onSaved: () =>
   );
 }
 
+const noChange = () => () => {};
+
 export default function AccountPage() {
   const router = useRouter();
+  // The secret from an emailed "choose a new password" link, read from the address in the browser.
+  const resetToken = useSyncExternalStore(
+    noChange,
+    () => new URLSearchParams(window.location.search).get("reset") ?? "",
+    () => "",
+  );
   const [account, setAccount] = useState<(Account & { today: string }) | null>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -345,6 +462,18 @@ export default function AccountPage() {
     }
   }
 
+  if (resetToken) {
+    return (
+      <NewPassword
+        token={resetToken}
+        onDone={() => {
+          // Take the link's secret out of the address, then show the account (or the sign-in form).
+          router.replace("/account");
+          load();
+        }}
+      />
+    );
+  }
   if (!account) {
     if (!problem) return <Loading />;
     return (
