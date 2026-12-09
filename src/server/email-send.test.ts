@@ -1,0 +1,103 @@
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Sql } from "./db";
+import { sendWaitingEmails } from "./email-send";
+import { saveEmail } from "./emails";
+import { closeTestDb, testDb } from "./testing";
+
+let sql: Sql;
+
+interface Sent {
+  url: string;
+  headers: Record<string, string>;
+  body: { from: string; to: string[]; subject: string; text: string; reply_to?: string };
+}
+
+function service(status = 200) {
+  const sent: Sent[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      sent.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+      return new Response(status === 200 ? '{"id":"abc"}' : "no thanks", { status });
+    }),
+  );
+  return sent;
+}
+
+const email = { to: "pat@example.com", subject: "Your Mack's Pizza order", body: "Pickup number 700." };
+
+beforeEach(async () => {
+  sql = await testDb();
+  vi.stubEnv("RESEND_API_KEY", "test-key");
+  vi.stubEnv("EMAIL_FROM", "Mack's Pizza <orders@example.com>");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+afterAll(closeTestDb);
+
+describe("sending emails", () => {
+  it("sends nothing until the email service is connected", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    const sent = service();
+    await saveEmail(sql, email);
+    expect(await sendWaitingEmails(sql)).toBe(0);
+    expect(sent).toHaveLength(0);
+    const [row] = await sql`select sent_at, attempts from emails`;
+    expect(row).toMatchObject({ sent_at: null, attempts: 0 });
+  });
+
+  it("sends a waiting email once, with replies going to the restaurant", async () => {
+    const sent = service();
+    await saveEmail(sql, email);
+    expect(await sendWaitingEmails(sql)).toBe(1);
+    expect(await sendWaitingEmails(sql)).toBe(0);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe("https://api.resend.com/emails");
+    expect(sent[0].headers.Authorization).toBe("Bearer test-key");
+    expect(sent[0].body).toMatchObject({
+      from: "Mack's Pizza <orders@example.com>",
+      to: ["pat@example.com"],
+      text: "Pickup number 700.",
+      reply_to: "mackspizzaofshorders@gmail.com",
+    });
+    const [row] = await sql`select sent_at, error from emails`;
+    expect(row.sent_at).not.toBeNull();
+    expect(row.error).toBeNull();
+  });
+
+  it("marks practice emails so nobody takes them for a real order", async () => {
+    const sent = service();
+    await saveEmail(sql, email);
+    await sendWaitingEmails(sql);
+    expect(sent[0].body.subject).toBe("[Practice] Your Mack's Pizza order");
+
+    await sql`update practice_clock set enabled = false`;
+    await saveEmail(sql, email);
+    await sendWaitingEmails(sql);
+    expect(sent[1].body.subject).toBe("Your Mack's Pizza order");
+  });
+
+  it("tries a failed email three times, then leaves it for staff to see", async () => {
+    const sent = service(500);
+    await saveEmail(sql, email);
+    for (let i = 0; i < 5; i += 1) expect(await sendWaitingEmails(sql)).toBe(0);
+    expect(sent).toHaveLength(3);
+    const [row] = await sql`select sent_at, attempts, error from emails`;
+    expect(row.sent_at).toBeNull();
+    expect(row.attempts).toBe(3);
+    expect(row.error).toContain("500");
+  });
+
+  it("does not send the same email twice when two requests arrive together", async () => {
+    const sent = service();
+    await saveEmail(sql, email);
+    const counts = await Promise.all([sendWaitingEmails(sql), sendWaitingEmails(sql), sendWaitingEmails(sql)]);
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(1);
+    expect(sent).toHaveLength(1);
+  });
+});

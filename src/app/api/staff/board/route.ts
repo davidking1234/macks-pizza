@@ -5,7 +5,7 @@ import { now } from "@/server/clock";
 import { db } from "@/server/db";
 import { bad } from "@/server/errors";
 import { dayVersion, loadDay } from "@/server/orders";
-import { requireStaff, route } from "@/server/request";
+import { requireStaff, route, sendEmailsAfterwards } from "@/server/request";
 import { simulate } from "@/server/simulator";
 import { SITE_STATUS_TAG } from "@/server/site-status";
 import { pullSquareHoursIfDue } from "@/server/square-hours";
@@ -20,6 +20,8 @@ export const GET = route(async (request) => {
   const url = new URL(request.url);
   // On the practice site an open board keeps the simulated night moving.
   await simulate(sql);
+  // An open board also retries any email that did not go out the first time.
+  sendEmailsAfterwards();
   // After answering, pick up opening hours that were changed in Square.
   after(async () => {
     if (await pullSquareHoursIfDue(sql)) revalidateTag(SITE_STATUS_TAG, { expire: 0 });

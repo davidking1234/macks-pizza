@@ -1,7 +1,7 @@
 /**
- * Emails to customers. Every email is saved in the `emails` table. On the
- * practice site nothing is sent: staff read them in the outbox screen. Real
- * sending is switched on at go-live.
+ * Emails to customers. Every email is saved in the `emails` table, where
+ * staff can read it on the Emails screen. `email-send.ts` sends them once
+ * the email service is connected.
  */
 
 import { site } from "@/data/site";

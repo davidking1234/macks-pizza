@@ -1,11 +1,12 @@
 import { db } from "@/server/db";
+import { emailSending } from "@/server/email-send";
 import { requireStaff, route } from "@/server/request";
 
 /** The newest emails the site wrote to customers. */
 export const GET = route(async () => {
   await requireStaff();
-  const emails = await db()<{ id: string; to_email: string; subject: string; body_text: string; created_at: Date; sent_at: Date | null }[]>`
-    select id, to_email, subject, body_text, created_at, sent_at from emails order by created_at desc limit 100`;
+  const emails = await db()<{ id: string; to_email: string; subject: string; body_text: string; created_at: Date; sent_at: Date | null; error: string | null }[]>`
+    select id, to_email, subject, body_text, created_at, sent_at, error from emails order by created_at desc limit 100`;
   return {
     emails: emails.map((email) => ({
       id: email.id,
@@ -14,6 +15,10 @@ export const GET = route(async () => {
       body: email.body_text,
       createdAt: email.created_at.toISOString(),
       sent: Boolean(email.sent_at),
+      /** Why it did not go out, when sending failed. */
+      problem: email.sent_at ? undefined : (email.error ?? undefined),
     })),
+    /** False until the email service is connected: emails are only kept here. */
+    sending: emailSending().on,
   };
 });

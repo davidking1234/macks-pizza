@@ -4,9 +4,10 @@
  */
 
 import { cookies, headers } from "next/headers";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { customerFromToken, roleAtLeast, staffFromToken, type CustomerUser, type Role, type StaffUser } from "./auth";
 import { db, hasDatabase } from "./db";
+import { emailSending, sendWaitingEmails } from "./email-send";
 import { ApiError, bad } from "./errors";
 
 export const STAFF_COOKIE = "macks_staff";
@@ -27,6 +28,8 @@ export function route<Context = unknown>(handler: Handler<Context>) {
       if (!hasDatabase()) throw new ApiError(503, "This site is not connected to its database yet.");
       if (request.method !== "GET" && request.method !== "HEAD") await checkSameSite(request);
       const result = await handler(request, context);
+      // A change may have written an email to a customer: send it once the answer has gone.
+      if (request.method !== "GET" && request.method !== "HEAD") sendEmailsAfterwards();
       if (result instanceof Response) return result;
       return Response.json(result ?? { ok: true }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
@@ -37,6 +40,18 @@ export function route<Context = unknown>(handler: Handler<Context>) {
       return Response.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });
     }
   };
+}
+
+/** After the answer is sent, send any emails waiting to go out (when the email service is connected). */
+export function sendEmailsAfterwards(): void {
+  if (!emailSending().on) return;
+  after(async () => {
+    try {
+      await sendWaitingEmails(db());
+    } catch (error) {
+      console.error("Could not send waiting emails", error);
+    }
+  });
 }
 
 /** Changes must come from our own pages, not from a form on another site. */

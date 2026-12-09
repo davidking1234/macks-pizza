@@ -1,0 +1,17 @@
+# Browser tests
+
+These run the real site in a real browser against its own empty practice
+database, and play out a night at Mack's:
+
+- `night.spec.ts`: customers order and pay with the test card, the kitchen
+  works the board, orders are cancelled and refunded, the report adds up.
+- `busy-night.spec.ts`: the practice night that runs by itself (pretend
+  customers and a pretend kitchen on a busy Friday).
+- `site.spec.ts`: the public pages, and how settings changes show on them.
+
+Run them with `npm run test:e2e`. That builds the site, starts it on port
+3210 and resets the `macks_e2e` database first (set `E2E_DATABASE_URL` to use
+another; its name must contain "e2e" or "test", because it is wiped).
+
+No real card, Square account or email is ever touched: the test database is a
+practice site, which only takes the test card 4111 1111 1111 1111.
