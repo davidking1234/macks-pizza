@@ -192,8 +192,10 @@ Services:
   project will hold live data at go-live.
 - The deployed practice site (https://macks-pizza.vercel.app) reaches the
   database as its own login, `macks_site` (see `db/site-login.sql`), through
-  Supabase's Shared pooler. The owner's Mac has the Vercel and Supabase
-  command-line tools signed in; `DATABASE_URL` was set from there.
+  Supabase's Shared pooler. `macks_site` owns the tables, so the site can
+  bring its own database up to date when it deploys (see Commands). The
+  owner's Mac has the Vercel and Supabase command-line tools signed in;
+  `DATABASE_URL` was set from there. Nothing else needs the Mac.
 - Hosting: Vercel, connected to this repository. Payments: Square (one
   location, `2X82K8K5FFDJT`). The real Square account must not be changed
   during the build; the practice site uses Square's test mode.
@@ -205,7 +207,11 @@ Services:
   local database in development and tests and Supabase on the practice and
   live sites. Every table has row level security on with no policies, so
   Supabase's public web API can read nothing. Schema changes are new files in
-  `db/migrations/`, applied by `npm run db:migrate`.
+  `db/migrations/`, applied by `npm run db:migrate`. A new table must turn
+  row level security on in the same file.
+- The two typefaces are files in `src/app/fonts/`, loaded with
+  `next/font/local`, so a build needs nothing from the internet. Do not go
+  back to `next/font/google`: it fails where the network is restricted.
 - `src/lib/` is plain logic that runs in the browser and on the server.
   `src/server/` is server only: `orders.ts` (placing, changing, cancelling),
   `auth.ts` (sign-in), `payments.ts`, `emails.ts`, `settings.ts`, `clock.ts`,
@@ -285,12 +291,19 @@ Services:
 
 ## Commands
 
-- `npm run dev`: local server. It needs a database:
+- In a Claude Code cloud session everything below is ready when the session
+  starts: `.claude/hooks/session-start.sh` starts Postgres, makes the
+  `macks_dev`, `macks_test` and `macks_e2e` databases, installs the packages,
+  sets `DATABASE_URL` to `macks_dev` and makes it a practice database with
+  logins `david`, `bob`, `jodi` and `kitchen` (password `macks-dev-1`). If a
+  command says the database is not there, run the script again:
+  `CLAUDE_CODE_REMOTE=true .claude/hooks/session-start.sh`. A session needs
+  only this repository: no keys, no Supabase or Vercel access, no Mac.
+- `npm run dev`: local server. Outside a cloud session it needs a database:
   `service postgresql start`, then
   `export DATABASE_URL=postgres://postgres:postgres@localhost:5432/macks_dev`,
   `npm run db:migrate`, and once
-  `node scripts/practice-setup.mjs --password macks-dev-1` to make it a
-  practice database with logins `david`, `bob`, `jodi` and `kitchen`.
+  `node scripts/practice-setup.mjs --password macks-dev-1`.
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: run all
   four before committing; CI runs the same. `typecheck` first writes the
   route types (`next typegen`), which `LayoutProps` and friends come from. `npm test` uses the local
@@ -303,8 +316,18 @@ Services:
 - `node scripts/add-login.mjs`: the first admin login on a new database.
   `node scripts/practice-setup.mjs`: turns an empty database into a practice
   site (it refuses one that holds real card orders).
-- The practice database on Supabase is migrated by hand: apply each new file
-  in `db/migrations/` and add its name to `schema_migrations`.
+- Getting a change onto the practice site is one step: push to `main`.
+  Vercel runs `vercel-build`, which first applies any new file in
+  `db/migrations/` to the site's database (`scripts/migrate.mjs`, as
+  `macks_site`) and then builds. If a migration fails the deploy fails and
+  the old version stays up. So a migration must leave the version that is
+  already running able to work until the new one takes over (add before you
+  remove). Do not apply migrations to Supabase any other way: tables made by
+  another login would not belong to `macks_site`. Preview builds have no
+  database set and skip the step; never give them the practice or live
+  `DATABASE_URL`.
+- After a push, check `https://macks-pizza.vercel.app/api/health` reads
+  `"database":"ok"`.
 
 ## Still to do
 
@@ -316,7 +339,8 @@ Needs the owner (he enters keys himself, never in chat):
   pretend test card, which works without Square.
 - For go-live: a second Supabase project for live data, production Square
   keys, an email service (Resend) with a from-address on the restaurant's
-  domain, the domain pointed at Vercel, a read of the terms and privacy
+  domain, the domain pointed at Vercel, a paid Vercel plan (the free one is
+  for personal, non-commercial sites), a read of the terms and privacy
   pages, and the owner's sign-off before any real payment.
 
 Not yet proven or built:

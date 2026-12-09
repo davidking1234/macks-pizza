@@ -35,6 +35,24 @@ Which one a copy is depends on its database, not on a setting someone could
 flip by mistake. A practice database refuses a live Square key and a live
 database refuses a test key.
 
+## Working on it with Claude, from a phone or a browser
+
+Nothing needs to be installed and no computer needs to be left on.
+
+1. Ask David to add your GitHub account to this repository.
+2. In Claude, open **Code**, connect your GitHub account when asked, and
+   start a session on `macks-pizza`.
+3. Say what you want changed, in plain words.
+
+Each session sets itself up: it gets its own private practice copy of the
+site and database, with pretend orders and pretend money, so nothing you try
+there can reach the restaurant. When Claude has finished and its checks
+pass, it puts the change on the practice site (https://macks-pizza.vercel.app),
+usually within a few minutes, including any change the database needs.
+
+You never need a password or key for Supabase, Vercel or Square. Those stay
+in the hosting settings, and only David changes them.
+
 ## Running it on a computer
 
 It needs Node 22 and PostgreSQL 16.

@@ -1,18 +1,25 @@
 import type { Metadata } from "next";
-import { IM_Fell_DW_Pica, Merriweather } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const heading = Merriweather({
+// The typefaces are files in this repository (`src/app/fonts/`, both under the
+// SIL Open Font License), so building the site needs nothing from the internet.
+const heading = localFont({
   variable: "--font-merriweather",
-  subsets: ["latin"],
-  weight: ["400", "700"],
+  src: [
+    { path: "./fonts/merriweather-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/merriweather-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
+  adjustFontFallback: "Times New Roman",
 });
 
-const body = IM_Fell_DW_Pica({
+const body = localFont({
   variable: "--font-fell",
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
+  src: [
+    { path: "./fonts/im-fell-dw-pica-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/im-fell-dw-pica-latin-400-italic.woff2", weight: "400", style: "italic" },
+  ],
+  adjustFontFallback: "Times New Roman",
 });
 
 export const metadata: Metadata = {
