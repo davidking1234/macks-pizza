@@ -6,6 +6,9 @@
   --cream: #f4f1eb;
   --sand: #ebe5db;
   --charcoal: #2d2d2d;
+  /* Used by the ordering pages for problems and good news. */
+  --danger: #9a2b1d;
+  --success: #2c6140;
 }
 
 @theme inline {
@@ -13,6 +16,8 @@
   --color-cream: var(--cream);
   --color-sand: var(--sand);
   --color-charcoal: var(--charcoal);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
   --font-sans: var(--font-fell), Georgia, serif;
   --font-heading: var(--font-merriweather), Georgia, serif;
 }
