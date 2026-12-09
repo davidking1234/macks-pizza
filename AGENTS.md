@@ -262,6 +262,11 @@ Services:
   (`alreadyRefunded`). If the order has been refunded since, `refundOrder`
   pays nothing and answers 409, so a second press can never refund twice,
   whether it arrives at the same moment or later.
+- Square keeps an itemised order beside each payment. When a card is clearly
+  refused, or the totals do not match, that Square order is cancelled
+  (`cancelSquareOrder`) so no unpaid open order is left in Square's records.
+  Each try with new card details makes its own Square order. When Square gives
+  no answer nothing is cancelled, because the payment may have gone through.
 - Limits (`countAttempt` in `src/server/limits.ts`): pay tries, table orders,
   new accounts and sign-ins are counted per address (and per table or name).
   The order limits are ten or more times roomier on a practice database so a
@@ -269,7 +274,11 @@ Services:
 - Emails are written to the `emails` table first and sent by
   `sendWaitingEmails` (`src/server/email-send.ts`) through Resend once
   `RESEND_API_KEY` and `EMAIL_FROM` are set; until then staff can read them on
-  the Emails screen. Practice emails carry "[Practice]" in the subject.
+  the Emails screen. Practice emails carry "[Practice]" in the subject. The
+  cancel and reset links in a stored email are blanked out
+  (`hideOldEmailLinks`) once it has been sent, has been given up on, or is a
+  day old. On a practice site that sends no email they stay whole for a day,
+  so an admin can follow them from the Emails screen.
 - Opening hours are two-way with Square (`src/server/square-hours.ts`): saved
   hours are sent to Square, Square's are pulled in, and a failed send is
   remembered and retried. Sending only happens with Square keys present.
@@ -360,11 +369,6 @@ Not yet proven or built:
   lost answer (`findPayment`), and anything with production keys.
 - Sending email for real, and trying the pages on real phones and tablets.
 - The new website design (see Decisions).
-- A declined card leaves an unpaid open order in Square's records.
-- Order emails hold the cancel link and reset emails the reset link, and
-  `emails.body_text` stores them in clear text. Staff see them masked, except
-  for an admin on a practice site that sends no email, who sees them whole so
-  the family can follow them.
 
 ## Layout
 

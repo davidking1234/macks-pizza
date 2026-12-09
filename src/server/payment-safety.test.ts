@@ -63,6 +63,9 @@ function pretendSquare() {
   const state = {
     payments: [] as Payment[],
     refunds: [] as { key: string; payment_id: string; amount: number }[],
+    /** Orders made in Square, and the ones closed again after a refused card. */
+    orders: [] as string[],
+    cancelledOrders: [] as string[],
     keys: [] as string[],
     hosts: new Set<string>(),
     /** Take this many payments and then drop the answer, as a lost connection would. */
@@ -83,7 +86,14 @@ function pretendSquare() {
     if (body?.idempotency_key) state.keys.push(body.idempotency_key);
     if (address.pathname === "/v2/orders") {
       const total = body.order.line_items.reduce((sum: number, line: { base_price_money: { amount: number } }) => sum + line.base_price_money.amount, 0);
-      return json({ order: { id: `ORD-${body.idempotency_key.slice(0, 6)}`, total_money: { amount: total } } });
+      const id = `ORD-${body.idempotency_key.slice(0, 6)}`;
+      if (!state.orders.includes(id)) state.orders.push(id);
+      return json({ order: { id, version: 1, total_money: { amount: total } } });
+    }
+    if (address.pathname.startsWith("/v2/orders/") && init.method === "PUT") {
+      const id = address.pathname.split("/").pop()!;
+      if (body.order.state === "CANCELED" && body.order.version === 1 && !state.cancelledOrders.includes(id)) state.cancelledOrders.push(id);
+      return json({ order: { id, version: 2, state: body.order.state } });
     }
     if (address.pathname === "/v2/payments" && init.method === "POST") {
       if (state.down) throw new TypeError("fetch failed");
@@ -380,5 +390,31 @@ describe("other fixes", () => {
     expect(await listCustomerOrders(sql, stranger.customerId)).toHaveLength(0);
     await claimOrder(sql, placed.code, placed.token, stranger.customerId);
     expect(await listCustomerOrders(sql, stranger.customerId)).toHaveLength(1);
+  });
+});
+
+describe("a refused card and Square's records", () => {
+  it("closes the order it made in Square, and a good card then gets an order of its own", async () => {
+    const square = pretendSquare();
+    square.declined = true;
+    await expect(placeOnlineOrder(sql, online({ sourceId: "cnon:card-declined" }))).rejects.toMatchObject({ status: 402, extra: { squareOrderCancelled: true } });
+    expect(square.orders).toHaveLength(1);
+    expect(square.cancelledOrders).toEqual(square.orders);
+    expect(await orders()).toHaveLength(0);
+
+    square.declined = false;
+    await placeOnlineOrder(sql, online({ sourceId: "cnon:card-ok" }));
+    expect(square.orders).toHaveLength(2);
+    expect(square.cancelledOrders).toHaveLength(1);
+    expect(square.payments).toHaveLength(1);
+    expect(square.payments[0].order_id).toBe(square.orders[1]);
+    expect((await orders())[0]).toMatchObject({ status: "open", paid: true });
+  });
+
+  it("leaves the order alone when there was no answer, because the card may have been charged", async () => {
+    const square = pretendSquare();
+    square.down = true;
+    await expect(placeOnlineOrder(sql, online({ sourceId: "cnon:card-ok" }))).rejects.toMatchObject({ extra: { retry: true } });
+    expect(square.cancelledOrders).toHaveLength(0);
   });
 });

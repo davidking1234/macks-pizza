@@ -16,6 +16,21 @@ import { getSettings } from "./settings";
 
 const MAX_ATTEMPTS = 3;
 
+/**
+ * The link in an email lets its customer cancel and be refunded, or choose a
+ * new password. Once the email has gone out (or never will), the stored copy
+ * keeps the words and loses the key.
+ */
+const HIDE_LINKS = String.raw`([?&](k|reset)=)[A-Za-z0-9_-]+`;
+const HIDDEN = String.raw`\1(hidden)`;
+
+/** Hides the keys in emails that are no longer waiting to be sent: given up on, or more than a day old. */
+export async function hideOldEmailLinks(sql: Sql): Promise<void> {
+  await sql`
+    update emails set body_text = regexp_replace(body_text, ${HIDE_LINKS}, ${HIDDEN}, 'g')
+    where (attempts >= ${MAX_ATTEMPTS} or created_at < now() - interval '1 day') and body_text ~ ${HIDE_LINKS}`;
+}
+
 export function emailSending(): { on: boolean; from?: string } {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
@@ -35,6 +50,7 @@ interface Waiting {
  * never send the same one twice. A failed one is tried three times in all.
  */
 export async function sendWaitingEmails(sql: Sql, limit = 10): Promise<number> {
+  await hideOldEmailLinks(sql);
   const sending = emailSending();
   if (!sending.on) return 0;
 
@@ -60,7 +76,7 @@ export async function sendWaitingEmails(sql: Sql, limit = 10): Promise<number> {
         text: email.body_text,
         replyTo,
       });
-      await sql`update emails set error = null where id = ${email.id}`;
+      await sql`update emails set error = null, body_text = regexp_replace(body_text, ${HIDE_LINKS}, ${HIDDEN}, 'g') where id = ${email.id}`;
       sent += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : "The email could not be sent.";

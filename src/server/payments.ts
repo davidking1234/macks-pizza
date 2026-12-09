@@ -224,6 +224,33 @@ export async function findPayment(mode: PaymentMode, reference: string, since: D
   return undefined;
 }
 
+/**
+ * Closes the unpaid order left in Square when a card is refused, so Square's
+ * records hold only orders that were paid. Never throws: what the customer
+ * is told about their card matters more than the tidying.
+ */
+async function cancelSquareOrder(mode: PaymentMode, locationId: string, order: { id: string; version: number }): Promise<boolean> {
+  const cancel = (version: number) =>
+    square(mode, "PUT", `/v2/orders/${order.id}`, {
+      idempotency_key: squareKey("cancel", order.id, version),
+      order: { location_id: locationId, version, state: "CANCELED" },
+    });
+  try {
+    await cancel(order.version);
+    return true;
+  } catch {
+    // The order may have moved on a version since it was made: read it and try once more.
+    try {
+      const current = await square<{ order: { version: number; state: string } }>(mode, "GET", `/v2/orders/${order.id}`);
+      if (current.order.state === "CANCELED") return true;
+      await cancel(current.order.version);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
 async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<ChargeResult> {
   const locationId = await squareLocationId(mode);
 
@@ -241,8 +268,9 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
     note: line.note?.slice(0, 500),
     base_price_money: { amount: line.amountCents, currency: "USD" },
   }));
-  const order = await square<{ order: { id: string; total_money: { amount: number } } }>(mode, "POST", "/v2/orders", {
-    idempotency_key: squareKey("order", request.idempotencyKey, request.reference, JSON.stringify(lines)),
+  // Each try with new card details gets its own order, because a refused try's order is cancelled.
+  const order = await square<{ order: { id: string; version: number; total_money: { amount: number } } }>(mode, "POST", "/v2/orders", {
+    idempotency_key: squareKey("order", request.idempotencyKey, request.reference, JSON.stringify(lines), request.sourceId),
     order: {
       location_id: locationId,
       reference_id: request.reference,
@@ -253,6 +281,7 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
   });
   if (order.order.total_money.amount !== request.amountCents) {
     console.error("Square order total differs", order.order.total_money.amount, request.amountCents);
+    await cancelSquareOrder(mode, locationId, order.order);
     throw new ApiError(502, "We could not work out the total with the payment system. You have not been charged.");
   }
 
@@ -274,13 +303,20 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
   } catch (error) {
     // No answer, or a broken one: the card may have been charged all the same.
     if (error instanceof SquareUnreachable) throw new PaymentUnknown();
+    // A clear refusal: nothing was charged, so the order made for it is closed.
+    const squareOrderCancelled = await cancelSquareOrder(mode, locationId, order.order);
     if (error instanceof ApiError && error.status !== 402) {
-      throw new ApiError(502, "We could not take the payment. You have not been charged. Please check the card details and try again.");
+      throw new ApiError(502, "We could not take the payment. You have not been charged. Please check the card details and try again.", {
+        squareOrderCancelled,
+      });
     }
+    if (error instanceof ApiError) throw new ApiError(error.status, error.message, { ...error.extra, squareOrderCancelled });
     throw error;
   }
   if (payment.payment.status !== "COMPLETED" && payment.payment.status !== "APPROVED") {
-    throw new ApiError(402, "The card was declined. Please try another card.");
+    const failed = payment.payment.status === "FAILED" || payment.payment.status === "CANCELED";
+    const squareOrderCancelled = failed ? await cancelSquareOrder(mode, locationId, order.order) : false;
+    throw new ApiError(402, "The card was declined. Please try another card.", { squareOrderCancelled });
   }
   return { method: "card", paymentId: payment.payment.id, squareOrderId: order.order.id };
 }
