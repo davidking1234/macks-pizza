@@ -25,9 +25,26 @@ export function db(): Sql {
       max: 5,
       idle_timeout: 20,
       onnotice: () => {},
+      ...encryption(url),
     });
   }
   return holder.macksSql;
+}
+
+/**
+ * A database on another machine is always reached over an encrypted
+ * connection, so the password never crosses the internet in the clear. An
+ * address that says how it wants to connect (`sslmode=`) is left alone.
+ */
+function encryption(url: string): { ssl?: "require" } {
+  try {
+    const address = new URL(url);
+    if (address.searchParams.has("sslmode")) return {};
+    const local = ["localhost", "127.0.0.1", "::1", "[::1]", ""].includes(address.hostname);
+    return local ? {} : { ssl: "require" };
+  } catch {
+    return {};
+  }
 }
 
 /** POSTGRES_URL is what Vercel's Supabase integration calls the same thing. */
