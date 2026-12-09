@@ -42,8 +42,11 @@ can try it.
 ## How ordering works
 
 From the family's requirements (`docs/reference/ordering-requirements.docx`)
-and the owner's answers on December 9, 2026. The timing rules are implemented
-and tested in `src/lib/pickup-times.ts`; nothing else is built yet.
+and the owner's answers on December 9, 2026. Built and tested so far, all in
+`src/lib/`: the timing rules (`pickup-times.ts`), what an order is made of
+(`order.ts`), pricing from the menu (`pricing.ts`) and the shorthand reader
+and writer (`shorthand.ts`, tested against lines from the 2026 order log).
+No screens, database or payments yet.
 
 Today every order is typed into one shared Google Doc that all kitchen
 devices watch. The doc is a list of five-minute blocks (11:35 to 9:20). Each
@@ -84,7 +87,12 @@ Timing rules (all numbers are staff settings):
 - Staff can remove individual blocks from what online customers are offered.
 
 Staff will type phone orders in the same shorthand they use today, and the
-system turns each line into a priced order.
+system turns each line into a priced order. The reader never refuses a line:
+unknown words become the name or a note. Prices the menu has no rule for (two
+different halves, quarters) are estimated and flagged for staff, and an
+amount staff type ("$56") overrides ours. From the log: a half white on a
+plain large pie was charged $30 (the average of the two pies), and ricotta and
+garlic on a white pie are not charged.
 
 Seating: booths b1-b4, tables t1-t4, c1-c4, outside o1-o4.
 
