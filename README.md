@@ -7,7 +7,7 @@ Stone Harbor, NJ.
 
 The public pages exist: home, menu with a size selector, and home-bake
 instructions. Online ordering and the kitchen order board are not built yet.
-See `CLAUDE.md` for the plan, the ordering rules and the decisions so far.
+See `AGENTS.md` for the plan, the ordering rules and the decisions so far.
 
 ## Running it
 
