@@ -6,7 +6,7 @@
  * server uses when the order is placed.
  */
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { basePies, extraToppingPrice, sizes, specialtyPies, toppings, type SizeId } from "@/data/menu";
 import {
   finishPie,
@@ -57,6 +57,12 @@ interface Props {
 export default function PieBuilder({ initial, editing, soldOut, room, onSave, onCancel }: Props) {
   const [pie, setPie] = useState<PieItem>(initial);
   const [note, setNote] = useState(initial.notes[0] ?? "");
+  // The pie was chosen on the menu, so the long list of kinds stays folded away until it is asked for.
+  const [choosingKind, setChoosingKind] = useState(false);
+  const kinds = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (choosingKind) kinds.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+  }, [choosingKind]);
   const toppingsTitle = useId();
   const gone = new Set(soldOut);
 
@@ -83,6 +89,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
     ...specialtyPies.map((entry) => ({ id: entry.id, name: entry.name, detail: entry.toppings.join(", ") })),
   ];
   const styleName = (id: StyleId) => styleChoices.find((entry) => entry.id === id)?.name ?? "Pie";
+  const showKinds = halves || choosingKind || Boolean(styleGone);
 
   function chooseOne(group: string[], option: string) {
     let next = pie;
@@ -178,39 +185,54 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
           </Panel>
 
           <Panel>
-            <fieldset>
-              <legend className="font-heading text-xl font-bold text-navy">Kind of pie</legend>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <Choice type="radio" name="halves" checked={!halves} onChange={() => setPie(setWholeStyle(pie, half.left))} className="justify-center text-center">
-                  One kind all over
-                </Choice>
-                <Choice
-                  type="radio"
-                  name="halves"
-                  checked={halves}
-                  onChange={() => setPie(setHalfStyles(pie, whole, whole === "traditional" ? "white" : "traditional"))}
-                  className="justify-center text-center"
-                >
-                  Two different halves
-                </Choice>
-              </div>
-            </fieldset>
+            {showKinds ? (
+              <div ref={kinds}>
+                <fieldset>
+                  <legend className="font-heading text-xl font-bold text-navy">Kind of pie</legend>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Choice type="radio" name="halves" checked={!halves} onChange={() => setPie(setWholeStyle(pie, half.left))} className="justify-center text-center">
+                      One kind all over
+                    </Choice>
+                    <Choice
+                      type="radio"
+                      name="halves"
+                      checked={halves}
+                      onChange={() => setPie(setHalfStyles(pie, whole, whole === "traditional" ? "white" : "traditional"))}
+                      className="justify-center text-center"
+                    >
+                      Two different halves
+                    </Choice>
+                  </div>
+                </fieldset>
 
-            {halves ? (
-              <div className="mt-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {halfSelect("left", "First half")}
-                  {halfSelect("right", "Second half")}
-                </div>
-                <p className="mt-3 text-base text-charcoal/75">Each half costs half of what that whole pie would. Specials are welcome on either half.</p>
+                {halves ? (
+                  <div className="mt-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {halfSelect("left", "First half")}
+                      {halfSelect("right", "Second half")}
+                    </div>
+                    <p className="mt-3 text-base text-charcoal/75">Each half costs half of what that whole pie would. Specials are welcome on either half.</p>
+                  </div>
+                ) : (
+                  <fieldset className="mt-4">
+                    <legend className="sr-only">Which pie</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">{styleChoices.slice(0, 2).map(styleTile)}</div>
+                    <Eyebrow className="mb-2 mt-5">Mack&rsquo;s Specials</Eyebrow>
+                    <div className="grid gap-2 sm:grid-cols-2">{styleChoices.slice(2).map(styleTile)}</div>
+                  </fieldset>
+                )}
               </div>
             ) : (
-              <fieldset className="mt-4">
-                <legend className="sr-only">Which pie</legend>
-                <div className="grid gap-2 sm:grid-cols-2">{styleChoices.slice(0, 2).map(styleTile)}</div>
-                <Eyebrow className="mb-2 mt-5">Mack&rsquo;s Specials</Eyebrow>
-                <div className="grid gap-2 sm:grid-cols-2">{styleChoices.slice(2).map(styleTile)}</div>
-              </fieldset>
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <PanelTitle>Kind of pie</PanelTitle>
+                  <p className="mt-2 text-lg font-bold leading-tight">{styleName(whole)}</p>
+                  <p className="mt-1 text-base leading-snug text-charcoal/80">{styleChoices.find((entry) => entry.id === whole)?.detail}</p>
+                </div>
+                <Button look="secondary" className="min-h-11 shrink-0" onClick={() => setChoosingKind(true)} aria-label="Change the kind of pie, or make it two different halves">
+                  Change
+                </Button>
+              </div>
             )}
 
             {!halves && whole === "crest" && (
@@ -342,15 +364,6 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
             />
           </Panel>
 
-          <Panel className="flex items-center justify-between gap-4">
-            <PanelTitle>How many?</PanelTitle>
-            <Stepper
-              value={Math.min(pie.quantity, Math.max(maxQuantity, 1))}
-              onChange={(quantity) => setPie({ ...pie, quantity })}
-              max={maxQuantity}
-              label={halves ? "pies" : styleName(whole)}
-            />
-          </Panel>
           {room !== null && pie.quantity >= maxQuantity && maxQuantity < 20 && (
             <Notice>
               That brings the order to the most pies we take online. For a bigger order please call{" "}
@@ -369,13 +382,16 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
         </div>
 
         <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
-          <div className="flex items-center justify-between gap-4">
-            <p className="leading-tight">
-              <span className="block text-sm uppercase tracking-widest">Price</span>
-              <Money cents={price} className="inline-block min-w-20 text-2xl font-bold" />
-            </p>
-            <Button type="submit" className="flex-1 sm:flex-none sm:px-10" disabled={blocked}>
-              {editing ? "Save changes" : "Add to order"}
+          <div className="flex items-center justify-between gap-3">
+            <Stepper
+              value={Math.min(pie.quantity, Math.max(maxQuantity, 1))}
+              onChange={(quantity) => setPie({ ...pie, quantity })}
+              max={maxQuantity}
+              label={halves ? "pies" : styleName(whole)}
+            />
+            <Button type="submit" className="flex-1 justify-between px-3 text-base min-[380px]:px-4 min-[380px]:text-lg sm:max-w-xs sm:px-6" disabled={blocked}>
+              <span>{editing ? "Save changes" : "Add to order"}</span>
+              <Money cents={price} className="text-right font-bold" />
             </Button>
           </div>
         </div>

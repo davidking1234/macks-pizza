@@ -357,8 +357,16 @@ test.describe("on a phone", () => {
   test("the pickup order page works at a phone's width", async ({ page }) => {
     await page.goto("/order");
     await page.getByRole("button", { name: /^Traditional Pie/ }).click();
+    // The kind chosen on the menu is shown folded up, and can still be changed.
+    await expect(page.getByRole("radio", { name: /The Wildwood/ })).toHaveCount(0);
+    await page.getByRole("button", { name: /Change the kind of pie/ }).click();
+    await page.locator("label").filter({ hasText: /^White/ }).click();
+    await expect(page.getByRole("radio", { name: /^White/ })).toBeChecked();
+    await page.getByRole("button", { name: /One more/ }).click();
     await page.getByRole("button", { name: "Add to order" }).click();
     await expect(page.getByRole("button", { name: /Review order/ })).toBeVisible();
+    // The menu shows what is already in the order.
+    await expect(page.getByRole("button", { name: /^White Pie/ })).toContainText("2 in your order");
     // Nothing is wider than the screen.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);

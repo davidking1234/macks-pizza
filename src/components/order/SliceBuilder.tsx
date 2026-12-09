@@ -74,21 +74,14 @@ export default function SliceBuilder({ initial, editing, soldOut, onSave, onCanc
           </Panel>
 
           {toppingGone && <Notice tone="problem">Sorry, {toppingGone} is sold out today. Please take it off to carry on.</Notice>}
-
-          <Panel className="flex items-center justify-between gap-4">
-            <PanelTitle>How many?</PanelTitle>
-            <Stepper value={slice.quantity} onChange={(quantity) => setSlice({ ...slice, quantity })} label="slices" />
-          </Panel>
         </div>
 
         <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
-          <div className="flex items-center justify-between gap-4">
-            <p className="leading-tight">
-              <span className="block text-sm uppercase tracking-widest">Price</span>
-              <Money cents={priceItem(slice).amount} className="inline-block min-w-20 text-2xl font-bold" />
-            </p>
-            <Button type="submit" className="flex-1 sm:flex-none sm:px-10" disabled={blocked}>
-              {editing ? "Save changes" : "Add to order"}
+          <div className="flex items-center justify-between gap-3">
+            <Stepper value={slice.quantity} onChange={(quantity) => setSlice({ ...slice, quantity })} label="slices" />
+            <Button type="submit" className="flex-1 justify-between px-3 text-base min-[380px]:px-4 min-[380px]:text-lg sm:max-w-xs sm:px-6" disabled={blocked}>
+              <span>{editing ? "Save changes" : "Add to order"}</span>
+              <Money cents={priceItem(slice).amount} className="text-right font-bold" />
             </Button>
           </div>
         </div>

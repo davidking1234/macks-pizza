@@ -3,7 +3,7 @@
 /** Choosing the pickup day and time from what the kitchen has room for. */
 
 import type { PickupDay, PickupTimes } from "@/lib/customer-api";
-import { formatClock, formatDayShort } from "@/lib/time";
+import { formatClock } from "@/lib/time";
 import { Choice, Notice, SelectField } from "./ui";
 
 const reasons: Record<NonNullable<PickupDay["reason"]>, string> = {
@@ -11,6 +11,15 @@ const reasons: Record<NonNullable<PickupDay["reason"]>, string> = {
   full: "Fully booked",
   over: "Too late for today",
 };
+
+const noon = (day: string) => new Date(`${day}T12:00:00Z`);
+/** "Sunday" */
+const formatWeekday = (day: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(noon(day));
+/** "Fri, Jul 9" */
+const formatDate = (day: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(noon(day));
+
+/** "Jul 11" */
+const formatMonthDay = (day: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(noon(day));
 
 /** The day that is chosen: the one asked for if it still has times, else the first that does. */
 export function chosenDay(times: PickupTimes, date: string | undefined): PickupDay | undefined {
@@ -47,8 +56,8 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
               onChange={() => onChange(entry.date, undefined)}
               className="flex-col items-start justify-center"
             >
-              <span className="font-bold">{index === 0 ? "Today" : index === 1 ? "Tomorrow" : formatDayShort(entry.date)}</span>
-              <span className="text-base opacity-85">{entry.reason ? reasons[entry.reason] : index < 2 ? formatDayShort(entry.date) : "Open"}</span>
+              <span className="font-bold">{index === 0 ? "Today" : index === 1 ? "Tomorrow" : formatWeekday(entry.date)}</span>
+              <span className="text-base opacity-85">{entry.reason ? reasons[entry.reason] : index < 2 ? formatDate(entry.date) : formatMonthDay(entry.date)}</span>
             </Choice>
           ))}
         </div>
@@ -58,7 +67,7 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
         label="Time"
         value={chosenBlock === undefined ? "" : String(chosenBlock)}
         onChange={(value) => onChange(day.date, value === "" ? undefined : Number(value))}
-        hint="You get your exact pickup number when you place the order: choose 5:15 and it may be 5:16."
+        hint="Times are five minutes apart. When you order you get your own pickup number to the minute, such as 5:16 for 5:15."
       >
         <option value="">Choose a time</option>
         {day.blocks.map((entry) => (

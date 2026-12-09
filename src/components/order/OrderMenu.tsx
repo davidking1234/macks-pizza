@@ -7,7 +7,7 @@
 
 import { useId, type ReactNode } from "react";
 import { basePies, drinks, extraToppingPrice, salads, sizes, slices, specialtyPies, specialtyPrice, type PriceBySize, type SimpleItem } from "@/data/menu";
-import { addLine, setLineQuantity, type CartLine, type StyleId } from "@/lib/cart";
+import { addLine, hasHalves, setLineQuantity, wholeStyle, type CartLine, type StyleId } from "@/lib/cart";
 import { sodaFlavours, type OrderingMode } from "@/lib/order-check";
 import { formatMoney } from "@/lib/pricing";
 import { site } from "@/data/site";
@@ -39,8 +39,45 @@ function MenuSection({ title, children }: { title: ReactNode; children: ReactNod
   );
 }
 
-function sizePrices(price: PriceBySize): string {
-  return sizes.map((size) => `${size.name.replace(" Pie", "")} ${formatMoney(price[size.id])}`).join(" · ");
+/** "Large $28 · My Pie $15 · Gluten Free $12". A size and its price stay together when the line wraps. */
+function SizePrices({ price, className = "" }: { price: PriceBySize; className?: string }) {
+  return (
+    <span className={`font-heading text-base tabular-nums text-navy ${className}`}>
+      {sizes.map((size, index) => (
+        <span key={size.id}>
+          {index > 0 && " · "}
+          <span className="whitespace-nowrap">
+            {size.id === "large" ? "Large" : size.name} {formatMoney(price[size.id])}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The name of something that opens the pie builder, with "Choose" beside it so it reads as a button. */
+function TileName({ name, soldOut = false }: { name: ReactNode; soldOut?: boolean }) {
+  return (
+    <span className="flex items-baseline justify-between gap-3">
+      <span className="font-heading text-xl font-bold">{name}</span>
+      {!soldOut && (
+        <span aria-hidden className="shrink-0 font-heading text-base font-bold text-navy">
+          Choose <span className="text-lg leading-none">&rsaquo;</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Says how many of this are already in the order, so adding a pie is seen to have worked. */
+function InOrder({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="mt-2 font-heading text-base font-bold text-success">
+      <span aria-hidden>&#10003; </span>
+      {count} in your order
+    </span>
+  );
 }
 
 const tile =
@@ -49,6 +86,16 @@ const tile =
 export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onChange, onPie, onSlice }: Props) {
   const gone = new Set(soldOut);
   const offered = (items: SimpleItem[]) => items.filter((item) => mode === "inPerson" || !item.inStoreOnly);
+
+  /** How many pies of one kind (or with two different halves) are in the order. */
+  function piesOf(style: StyleId | "halves"): number {
+    let count = 0;
+    for (const { item } of lines) {
+      if (item.type !== "pie") continue;
+      if (style === "halves" ? hasHalves(item) : !hasHalves(item) && wholeStyle(item) === style) count += item.quantity;
+    }
+    return count;
+  }
 
   function lineFor(itemId: string, detail?: string): CartLine | undefined {
     return lines.find((line) => line.item.type === "simple" && line.item.itemId === itemId && line.item.detail === detail);
@@ -126,33 +173,38 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
           {basePies.map((pie) => (
             <li key={pie.id}>
               <button type="button" className={tile} disabled={piesFull} onClick={() => onPie(pie.id)}>
-                <span className="font-heading text-xl font-bold">{pie.name}</span>
+                <TileName name={pie.name} />
                 <span className="mt-1 leading-snug">{pie.description}</span>
-                <span className="mt-2 font-heading text-base tabular-nums text-navy">{sizePrices(pie.price)}</span>
+                <SizePrices price={pie.price} className="mt-2" />
+                <InOrder count={piesOf(pie.id)} />
               </button>
             </li>
           ))}
           <li className="sm:col-span-2">
             <button type="button" className={tile} disabled={piesFull} onClick={() => onPie("halves")}>
-              <span className="font-heading text-xl font-bold">Half and Half</span>
+              <TileName name="Half and Half" />
               <span className="mt-1 leading-snug">Two different halves on one pie. Each half can be Traditional, White or one of Mack&rsquo;s Specials.</span>
+              <InOrder count={piesOf("halves")} />
             </button>
           </li>
         </ul>
       </MenuSection>
 
       <MenuSection title={<>Mack&rsquo;s Specials</>}>
-        <p className="mt-3 font-heading text-base tabular-nums text-navy">{sizePrices(specialtyPrice)}</p>
+        <p className="mt-3">
+          <SizePrices price={specialtyPrice} />
+        </p>
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {specialtyPies.map((pie) => (
             <li key={pie.id}>
               <button type="button" className={`${tile} h-full`} disabled={piesFull || gone.has(pie.id)} onClick={() => onPie(pie.id)}>
-                <span className="font-heading text-xl font-bold">{pie.name}</span>
+                <TileName name={pie.name} soldOut={gone.has(pie.id)} />
                 <span className="mt-1 leading-snug">
                   {pie.tag && <em>{pie.tag}: </em>}
                   {pie.toppings.join(", ")}
                 </span>
                 {gone.has(pie.id) && <span className="mt-2 font-bold text-danger">Sold out today</span>}
+                <InOrder count={piesOf(pie.id)} />
               </button>
             </li>
           ))}
@@ -162,7 +214,7 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
       {mode === "inPerson" && (
         <MenuSection title="Slices">
           <button type="button" className={`${tile} mt-3`} disabled={gone.has("slice")} onClick={onSlice}>
-            <span className="font-heading text-xl font-bold">{slices[0].name}</span>
+            <TileName name={slices[0].name} soldOut={gone.has("slice")} />
             <span className="mt-1 leading-snug">Plain, or with any toppings at {formatMoney(extraToppingPrice.slice.whole)} each.</span>
             <span className="mt-2 font-heading text-base tabular-nums text-navy">{formatMoney(slices[0].price)}</span>
             {gone.has("slice") && <span className="mt-2 font-bold text-danger">Sold out right now</span>}
