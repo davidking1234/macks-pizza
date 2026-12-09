@@ -14,6 +14,8 @@ export const site = {
     note: "At the corner of 83rd and 3rd Ave.",
     mapUrl:
       "https://www.google.com/maps/search/?api=1&query=8301+3rd+Ave+Stone+Harbor+NJ+08247",
+    mapEmbedUrl:
+      "https://www.google.com/maps?q=8301+3rd+Ave,+Stone+Harbor,+NJ+08247&z=15&output=embed",
   },
 };
 

@@ -40,56 +40,68 @@ export default function Home() {
       </section>
 
       {season.closed && (
-        <section className="bg-sky px-6 py-12 text-center text-navy">
+        <section className="border-y border-navy/15 bg-sand px-6 py-12 text-center text-navy">
           <h2 className="text-2xl font-bold sm:text-3xl">
             {season.closedHeadline}
           </h2>
-          <p className="mt-3 text-2xl">{season.closedNote}</p>
+          <p className="mt-3 text-2xl italic">{season.closedNote}</p>
         </section>
       )}
 
       <section className="mx-auto max-w-5xl px-6 py-16">
         <h2 className="text-center text-4xl font-bold">Find Us</h2>
-        <div className="mt-8 grid gap-8 rounded-lg bg-white p-8 shadow-sm sm:grid-cols-3">
-          <div>
-            <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
-              Address
-            </h3>
-            <p className="mt-2">
-              <a href={site.address.mapUrl} className="underline">
+        <div className="mt-8 grid overflow-hidden rounded-lg bg-white shadow-sm md:grid-cols-2">
+          <iframe
+            src={site.address.mapEmbedUrl}
+            title="Map showing Mack's Pizza at 83rd and 3rd Avenue"
+            loading="lazy"
+            className="h-72 w-full border-0 md:h-full md:min-h-96"
+          />
+          <div className="space-y-6 p-8">
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
+                Address
+              </h3>
+              <p className="mt-2">
                 {site.address.street}
                 <br />
                 {site.address.cityStateZip}
-              </a>
-            </p>
-            <p className="mt-1 italic">{site.address.note}</p>
-          </div>
-          <div>
-            <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
-              Phone
-            </h3>
-            <p className="mt-2">
-              <a href={site.phone.href} className="underline">
-                {site.phone.display}
-              </a>
-            </p>
-          </div>
-          <div>
-            <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
-              Hours
-            </h3>
-            {season.closed ? (
-              <p className="mt-2">{season.closedHeadline}</p>
-            ) : (
-              <dl className="mt-2">
-                {hours.map((h) => (
-                  <div key={h.day} className="flex justify-between gap-4">
-                    <dt className="font-bold">{h.day}</dt>
-                    <dd>{h.hours}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
+              </p>
+              <p className="mt-1 italic">{site.address.note}</p>
+            </div>
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
+                Phone
+              </h3>
+              <p className="mt-2">
+                <a href={site.phone.href} className="underline">
+                  {site.phone.display}
+                </a>
+              </p>
+            </div>
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
+                Hours
+              </h3>
+              {season.closed ? (
+                <p className="mt-2">{season.closedHeadline}</p>
+              ) : (
+                <dl className="mt-2">
+                  {hours.map((h) => (
+                    <div key={h.day} className="flex justify-between gap-4">
+                      <dt className="font-bold">{h.day}</dt>
+                      <dd>{h.hours}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
+            <a
+              href={site.address.mapUrl}
+              className="inline-block rounded-md bg-navy px-6 py-2 text-white hover:bg-navy/85"
+            >
+              Get Directions
+            </a>
           </div>
         </div>
       </section>

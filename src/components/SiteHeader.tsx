@@ -6,7 +6,7 @@ export default function SiteHeader() {
   return (
     <header>
       {season.closed && (
-        <p className="bg-sky px-4 py-3 text-center text-navy">
+        <p className="bg-navy px-4 py-2 text-center text-cream">
           {season.closedBanner}
         </p>
       )}

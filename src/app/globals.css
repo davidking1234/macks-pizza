@@ -5,7 +5,6 @@
   --navy: #153749;
   --cream: #f4f1eb;
   --sand: #ebe5db;
-  --sky: #93cfe0;
   --charcoal: #2d2d2d;
 }
 
@@ -13,7 +12,6 @@
   --color-navy: var(--navy);
   --color-cream: var(--cream);
   --color-sand: var(--sand);
-  --color-sky: var(--sky);
   --color-charcoal: var(--charcoal);
   --font-sans: var(--font-fell), Georgia, serif;
   --font-heading: var(--font-merriweather), Georgia, serif;

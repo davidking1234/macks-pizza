@@ -34,8 +34,9 @@ can try it.
 
 ## How ordering works
 
-From the family's requirements (`docs/reference/ordering-requirements.docx`).
-Not built yet; confirm the open points with the owner before designing.
+From the family's requirements (`docs/reference/ordering-requirements.docx`)
+and the owner's answers on December 9, 2026. The timing rules are implemented
+and tested in `src/lib/pickup-times.ts`; nothing else is built yet.
 
 Today every order is typed into one shared Google Doc that all kitchen
 devices watch. The doc is a list of five-minute blocks (11:35 to 9:20). Each
@@ -47,29 +48,45 @@ online orders arriving by themselves.
 Three order modes:
 
 - Pick-up: online customers and phone orders entered by staff. Has a name and
-  a time chosen from the times on offer. Staff may give any time, even a full
-  one. Online orders pay by card; phone orders pay at pickup.
-- Dine-in: ordered from the table. Has a table number and no time choice; it
-  appears on the board five minutes after it is placed. Paid at the end of
-  the meal, after which the table clears for the next party.
-- Walk-in: ordered at the counter to take away. Same five-minute rule, table
-  is "counter", paid when ordering.
+  a pickup time to the minute. That minute is the customer's "number": they
+  must give it, not just their name, to collect. Online orders pay by card;
+  phone orders pay at pickup. Staff may give a phone order any time, even one
+  that is taken or full.
+- Dine-in: has a table number and no time choice. Today staff take the order
+  and the party pays at the register or on a Square terminal at the table.
+  Later, customers order and pay from their phone.
+- Walk-in: ordered at the counter to take away, table is "counter". Today
+  staff take the order; later customers can order and pay on their phone.
+  Cash always means ordering face to face.
 
-Pickup capacity, per five-minute block, with both numbers set by staff:
+Timing rules (all numbers are staff settings):
 
-- Maximum pickup pies (for example 20): an order that would push a block past
-  the maximum moves to the next block.
-- Minimum pickup pies (for example 15): orders normally each take their own
-  minute within a block; once all five minutes are taken, online orders share
-  minutes until the block reaches the minimum.
-- Staff can remove individual times from what online customers are offered.
+- Online customers choose a five-minute block, starting no sooner than 10
+  minutes from now. When the order is placed it gets the first free minute in
+  that block (choose 5:15, get 5:16 if 5:15 is taken), and the customer is
+  told that number. If the block filled up meanwhile, the next block is used.
+- Every pie counts toward a block's maximum (20 on weekends): pickup, dine-in
+  and walk-in, with Large, My Pie and Gluten Free each counting as one. A
+  pickup order may not push a block past the maximum.
+- Each pickup order normally holds its own minute, so a block takes five
+  orders. If those total fewer than the minimum (15), online orders share
+  minutes until the minimum is reached.
+- Dine-in and walk-in orders ignore the maximum and are slotted 10 minutes
+  from now, so people in the room are not kept waiting. (The requirements
+  document says 5 minutes; the owner said 10. It is a setting.)
+- Staff can remove individual blocks from what online customers are offered.
 
-Seating: booths b1-b4, tables t1-t4, outside o1-o4.
+Staff will type phone orders in the same shorthand they use today, and the
+system turns each line into a priced order.
+
+Seating: booths b1-b4, tables t1-t4, c1-c4, outside o1-o4.
 
 Shorthand: p pie, mp My Pie, sl slice; pep, mush, xch, on, gp, sge, rob
 (broccoli rabe), brocc, g, s (seasoning), chick, mb, rrp, spin, bo, ric, tom,
 sdt, anch; bw, ww, rg, ws, gn, mm, oc, ga, sb, tc, rc (red Crest), wc (white
-Crest); wd well done, OL online order.
+Crest); wd well done, OL online order. On white pies, two letters give garlic
+then seasoning: yy both, yn garlic only, ny seasoning only. Real orders also
+carry free text such as "cut in 10", "quarter broc quarter mb", "to go".
 
 ## Decisions
 
@@ -81,19 +98,20 @@ Crest); wd well done, OL online order.
   defined once and offered in three sizes (Large, My Pie, Gluten Free). Square
   stores each pie once per size; mapping to Square item IDs comes with ordering.
 - Prices are stored in cents and include sales tax.
-- Keep the look of the previous site: navy, cream and charcoal, vintage family
+- Keep the look of the previous site: navy, cream and charcoal (no light blue), vintage family
   photos, serif type. The layout and code are our own.
 
 ## Commands
 
 - `npm run dev`: local server
-- `npm run lint`, `npm run typecheck`, `npm run build`: run all three before
-  committing; CI runs the same.
+- `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: run all
+  four before committing; CI runs the same.
 
 ## Layout
 
 - `src/app/`: pages (App Router)
 - `src/components/`: shared pieces (header, footer, menu board)
+- `src/lib/`: ordering logic with tests beside it
 - `src/data/menu.ts`: menu, toppings and prices
 - `src/data/site.ts`: address, phone, hours and season settings
 - `public/brand/`: logos
