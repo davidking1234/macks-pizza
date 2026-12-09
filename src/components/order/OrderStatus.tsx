@@ -22,7 +22,7 @@ import { formatMoney } from "@/lib/pricing";
 import { tableName } from "@/lib/tables";
 import { formatClock, formatDay } from "@/lib/time";
 import GlutenFreeNotice from "./GlutenFreeNotice";
-import { Button, Eyebrow, linkClass, LinkButton, Loading, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle } from "./ui";
+import { Button, Eyebrow, Figure, linkClass, LinkButton, Loading, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle } from "./ui";
 
 const REFRESH_MS = 20_000;
 
@@ -104,7 +104,14 @@ export default function OrderStatus() {
           <>
             <PageTitle>Your order is in</PageTitle>
             <p className="mt-4 text-xl">
-              Order {code.toUpperCase()} has been placed. We have emailed your confirmation with your pickup number and a link to this page.
+              Order <Figure>{code.toUpperCase()}</Figure> has been placed and the kitchen has it. You do not need to order again.
+            </p>
+            <p className="mt-4">
+              If you gave us an email address, your confirmation is sent there with the details of your order. Any question, call us at{" "}
+              <a href={site.phone.href} className={`${linkClass} whitespace-nowrap`}>
+                {site.phone.display}
+              </a>{" "}
+              and give the name on the order.
             </p>
           </>
         ) : (
