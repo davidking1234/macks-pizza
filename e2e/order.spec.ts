@@ -1,0 +1,287 @@
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { call, staff, startNight } from "./helpers";
+
+/**
+ * The customer's own pages, clicked through the way a customer would: build a
+ * pie, check out with the practice card, see the pickup number, cancel, make
+ * an account, and order from a table and the counter.
+ *
+ * The night spec checks the rules behind these pages; this one checks that
+ * the pages themselves work, on a computer and at a phone's width.
+ */
+
+interface BoardOrder {
+  name?: string;
+  status: string;
+  paid: boolean;
+  total: number;
+  source?: string;
+  table?: string;
+}
+
+test.describe.configure({ mode: "serial" });
+
+let boss: BrowserContext;
+
+test.beforeAll(async ({ browser }) => {
+  boss = await staff(browser);
+  await startNight(boss.request);
+  await call(boss.request, "/api/staff/settings", { dineInPhoneOrdering: true, walkInPhoneOrdering: true, dineInPayment: "reader" });
+});
+
+test.afterAll(async () => {
+  if (boss) await call(boss.request, "/api/staff/settings", { dineInPhoneOrdering: false, walkInPhoneOrdering: false, dineInPayment: "reader" });
+  await boss?.close();
+});
+
+/** Fails the test if the page logs an error or breaks while it is used. */
+function watch(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    // A refused request (a declined card, a wrong password) is logged by the browser itself.
+    if (message.type() === "error" && !/Failed to load resource/.test(message.text())) errors.push(message.text());
+  });
+  return errors;
+}
+
+async function boardOrder(name: string): Promise<BoardOrder | undefined> {
+  const board = await call<{ orders: BoardOrder[] }>(boss.request, "/api/staff/board");
+  return board.orders.find((order) => order.name === name);
+}
+
+/** The button that opens the checkout: in the side panel on a computer, at the bottom on a phone. */
+const toCheckout = (page: Page) => page.getByRole("button", { name: /^(Checkout|Review order)/ }).first();
+
+async function placed(page: Page): Promise<string> {
+  await page.waitForURL(/\/order\/[A-Z0-9]+\?k=/);
+  return new URL(page.url()).pathname.split("/").pop() ?? "";
+}
+
+test("a customer builds a pie, pays with the test card and gets a pickup number", async ({ page }) => {
+  const errors = watch(page);
+  await page.goto("/order");
+  await expect(page.getByRole("heading", { name: "Order for Pickup" })).toBeVisible();
+
+  await page.getByRole("button", { name: /The Boardwalk/ }).click();
+  await expect(page.getByRole("heading", { name: "Build your pie" })).toBeVisible();
+  await page.getByRole("checkbox", { name: /^Onions/ }).check();
+  await page.getByLabel("How it is cooked").selectOption("Well done");
+  await page.getByLabel(/Note for the kitchen/).fill("ring the bell");
+  await page.getByRole("button", { name: "Add to order" }).click();
+
+  await expect(page.getByRole("heading", { name: "Order for Pickup" })).toBeVisible();
+  await page.getByRole("button", { name: "Add Mack's Caesar Salad" }).click();
+  await toCheckout(page).click();
+  await expect(page.getByRole("heading", { name: "Checkout" })).toBeVisible();
+
+  // Pressing pay with nothing filled in says what is missing and places nothing.
+  await page.getByRole("button", { name: /Place order and pay/ }).click();
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  expect(page.url()).not.toMatch(/\/order\/[A-Z0-9]+\?k=/);
+
+  await page.getByLabel("Time").selectOption({ label: "6:30 PM" });
+  await page.getByLabel("Name for the order").fill("Paula Pickup");
+  await page.getByLabel("Phone", { exact: true }).fill("609 555 0100");
+  await page.getByLabel("Email").fill("paula@example.com");
+  await page.getByText("15%").click();
+  await page.getByRole("button", { name: "Fill in the test card" }).click();
+  await page.getByRole("button", { name: /Place order and pay/ }).click();
+
+  const code = await placed(page);
+  await expect(page.getByText("Your pickup number")).toBeVisible();
+  await expect(page.getByText(/Well done/).first()).toBeVisible();
+  await expect(page.getByText(/ring the bell/).first()).toBeVisible();
+
+  // The kitchen has it, paid, and the confirmation email is written.
+  const order = await boardOrder("Paula Pickup");
+  expect(order?.paid).toBe(true);
+  const { emails } = await call<{ emails: { to: string; subject: string; body: string }[] }>(boss.request, "/api/staff/emails");
+  const email = emails.find((sent) => sent.to === "paula@example.com");
+  expect(email?.subject).toMatch(/pickup number/);
+  expect(email?.body).toContain(`/order/${code}`);
+
+  // The cart is empty again for the next order.
+  await page.goto("/order");
+  await expect(toCheckout(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a declined card says so, keeps the order, and a good card then goes through", async ({ page }) => {
+  await page.goto("/order");
+  await page.getByRole("button", { name: /^Traditional Pie/ }).click();
+  await page.getByRole("button", { name: "Add to order" }).click();
+  await toCheckout(page).click();
+  await page.getByLabel("Time").selectOption({ label: "7:00 PM" });
+  await page.getByLabel("Name for the order").fill("Dana Declined");
+  await page.getByLabel("Phone", { exact: true }).fill("6095550111");
+  await page.getByLabel("Email").fill("dana@example.com");
+  await page.getByText("No tip").click();
+  await page.getByRole("button", { name: /declined/ }).click();
+  await page.getByRole("button", { name: /Place order and pay/ }).click();
+
+  await expect(page.getByText("The card was declined")).toBeVisible();
+  expect(await boardOrder("Dana Declined")).toBeUndefined();
+  await expect(page.getByLabel("Name for the order")).toHaveValue("Dana Declined");
+
+  await page.getByRole("button", { name: "Fill in the test card" }).click();
+  await page.getByRole("button", { name: /Place order and pay/ }).click();
+  await placed(page);
+  await expect(page.getByText("Your pickup number")).toBeVisible();
+  expect((await boardOrder("Dana Declined"))?.paid).toBe(true);
+});
+
+test("an order for tomorrow can be cancelled from its own page and is refunded", async ({ page }) => {
+  await page.goto("/order");
+  await page.getByRole("button", { name: /^White Pie/ }).click();
+  await page.getByRole("button", { name: "Add to order" }).click();
+  await toCheckout(page).click();
+  await page.getByText("Tomorrow").click();
+  await page.getByLabel("Time").selectOption({ label: "6:00 PM" });
+  await page.getByLabel("Name for the order").fill("Tom Tomorrow");
+  await page.getByLabel("Phone", { exact: true }).fill("6095550122");
+  await page.getByLabel("Email").fill("tom@example.com");
+  await page.getByText("No tip").click();
+  await page.getByRole("button", { name: "Fill in the test card" }).click();
+  await page.getByRole("button", { name: /Place order and pay/ }).click();
+  await placed(page);
+
+  await page.getByRole("button", { name: "Cancel this order" }).click();
+  await page.getByRole("button", { name: "Yes, cancel my order" }).click();
+  await expect(page.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
+  await expect(page.getByText(/has been refunded to your card/)).toBeVisible();
+
+  // The link in the email still opens the page, now showing it cancelled.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
+});
+
+test("a customer makes an account, orders with details filled in, and cancels from the account", async ({ page }) => {
+  const errors = watch(page);
+  const email = `casey${Date.now()}@example.com`;
+  await page.goto("/order");
+  await page.getByRole("link", { name: "Sign in" }).first().click();
+  await expect(page.getByRole("heading", { name: "Sign In" })).toBeVisible();
+  await page.getByText("I am new").click();
+  await page.getByLabel("Name").fill("Casey Mack");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Phone (optional)").fill("609-555-0142");
+  await page.getByLabel("Password").fill("pizza-pie-1");
+  await page.getByRole("button", { name: "Create my account" }).click();
+  await expect(page.getByRole("heading", { name: "My Account" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Order for pickup" }).first().click();
+  await page.getByRole("button", { name: /The White Sand/ }).click();
+  await page.getByRole("button", { name: "Add to order" }).click();
+  await toCheckout(page).click();
+  await expect(page.getByLabel("Name for the order")).toHaveValue("Casey Mack");
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  await page.getByText("Tomorrow").click();
+  await page.getByLabel("Time").selectOption({ label: "6:00 PM" });
+  await page.getByText("No tip").click();
+  await page.getByRole("button", { name: "Fill in the test card" }).click();
+  await page.getByRole("button", { name: /Place order and pay/ }).click();
+  const code = await placed(page);
+
+  // Signed in, the order opens without the secret part of the link.
+  await page.goto(`/order/${code}`);
+  await expect(page.getByText("Your pickup number")).toBeVisible();
+  await page.getByRole("link", { name: "Back to my account" }).click();
+  await expect(page.getByRole("heading", { name: "Coming up" })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Cancel order/ }).click();
+  await page.getByRole("button", { name: "Yes, cancel my order" }).click();
+  await expect(page.getByText(/Cancelled, \$\d+ refunded/)).toBeVisible();
+
+  // Signing out, the order can no longer be opened without its link.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.goto(`/order/${code}`);
+  await expect(page.getByText("Your pickup number")).toHaveCount(0);
+
+  // And signing back in brings the history back.
+  await page.goto("/account");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("pizza-pie-1");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "My Account" })).toBeVisible();
+  await expect(page.getByText(/Cancelled, \$\d+ refunded/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a table orders slices and pays the server later", async ({ page }) => {
+    const errors = watch(page);
+    await page.goto("/t/b2");
+    await expect(page.getByRole("heading", { name: "Order at Your Table" })).toBeVisible();
+    await page.getByRole("button", { name: /^Slice/ }).click();
+    await expect(page.getByRole("heading", { name: "Slice", exact: true })).toBeVisible();
+    await page.getByRole("checkbox", { name: /^Pepperoni/ }).check();
+    await page.getByRole("button", { name: /One more/ }).click();
+    await page.getByRole("button", { name: "Add to order" }).click();
+    await page.getByRole("button", { name: "Add Fountain Drink" }).click();
+    await toCheckout(page).click();
+    await expect(page.getByRole("heading", { name: "Checkout" })).toBeVisible();
+
+    // Nothing to pay now: no card, no tip, no pickup time.
+    await expect(page.getByLabel("Card number")).toHaveCount(0);
+    await expect(page.getByLabel("Time")).toHaveCount(0);
+    await page.getByLabel("Name for the order").fill("Booth Two");
+    await page.getByRole("button", { name: "Send to the kitchen" }).click();
+    await placed(page);
+    await expect(page.getByText("Your table", { exact: true })).toBeVisible();
+
+    const order = await boardOrder("Booth Two");
+    expect(order?.paid).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test("a table pays on the phone when the restaurant has that switched on", async ({ page }) => {
+    await call(boss.request, "/api/staff/settings", { dineInPayment: "phone" });
+    await page.goto("/t/o4");
+    await expect(page.getByRole("heading", { name: "Order at Your Table" })).toBeVisible();
+    await page.getByRole("button", { name: /^Traditional Pie/ }).click();
+    await page.getByRole("button", { name: "Add to order" }).click();
+    await toCheckout(page).click();
+    await page.getByLabel("Name for the order").fill("Outside Four");
+    await page.getByText("20%").click();
+    await page.getByRole("button", { name: "Fill in the test card" }).click();
+    await page.getByRole("button", { name: /Place order and pay/ }).click();
+    await placed(page);
+    await expect(page.getByText("Your table", { exact: true })).toBeVisible();
+    expect((await boardOrder("Outside Four"))?.paid).toBe(true);
+  });
+
+  test("a walk-in orders a slice at the counter", async ({ page }) => {
+    await page.goto("/counter");
+    await expect(page.getByRole("heading", { name: "Order at the Counter" })).toBeVisible();
+    await page.getByRole("button", { name: /^Slice/ }).click();
+    await page.getByRole("button", { name: "Add to order" }).click();
+    await toCheckout(page).click();
+    await page.getByLabel("Name for the order").fill("Walk In Wendy");
+    await page.getByRole("button", { name: "Fill in the test card" }).click();
+    await page.getByRole("button", { name: /Place order and pay/ }).click();
+    await placed(page);
+    await expect(page.getByText("Order for", { exact: true })).toBeVisible();
+    expect((await boardOrder("Walk In Wendy"))?.paid).toBe(true);
+  });
+
+  test("a table that is not ours, or ordering switched off, is explained", async ({ page }) => {
+    await page.goto("/t/zz9");
+    await expect(page.getByText("We could not tell which table you are at.")).toBeVisible();
+    await call(boss.request, "/api/staff/settings", { dineInPhoneOrdering: false });
+    await page.goto("/t/b2");
+    await expect(page.getByText("Ordering by phone is not switched on")).toBeVisible();
+  });
+
+  test("the pickup order page works at a phone's width", async ({ page }) => {
+    await page.goto("/order");
+    await page.getByRole("button", { name: /^Traditional Pie/ }).click();
+    await page.getByRole("button", { name: "Add to order" }).click();
+    await expect(page.getByRole("button", { name: /Review order/ })).toBeVisible();
+    // Nothing is wider than the screen.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+});

@@ -23,21 +23,25 @@ not add one.
 
 ## What we are building
 
-1. Public website: home, menu, family story, photo gallery, home-bake
-   instructions, hours and location. Home, menu and home-bake pages exist.
-2. Online ordering in three modes (see below), paid through Square.
-3. The order board: a live browser page that replaces the shared Google Doc
-   the kitchen uses today, on desktop, tablet and phone.
-4. A staff screen for entering phone orders and controlling pickup times.
-5. A "closed for the season" mode with the reopening date (`src/data/site.ts`).
-
+1. Public website: home, menu, photo gallery, home-bake instructions, hours
+   and location, terms and privacy.
+2. Online ordering in three modes (see below), paid through Square: `/order`
+   (pickup), `/t/<table>` (dine-in), `/counter` (walk-in), `/order/<code>`
+   (confirmation, progress and cancelling) and `/account`.
+3. The order board at `/staff`: a live browser page that replaces the shared
+   Google Doc the kitchen uses today, on desktop, tablet and phone. It scrolls
+   down the page by default and can be switched to side by side.
+4. Staff screens under `/staff`: orders by day, settings (hours, pies per
+   block, lead times, ordering switches, season), emails, reports, table QR
+   codes, logins, my account and the practice night.
+5. A "closed for the season" mode with the reopening date, set in Settings.
 6. A practice environment: the whole product running on fake money and fake
    orders, able to simulate a busy night (a full board with pies going in and
    out of the oven), with separate logins so the family can try it as a
    customer, a regular employee or an admin.
 
-The owner wants a working demo well before the April opening so the family
-can try it.
+All six are built (December 2026). The owner wants the family to try it well
+before the April 2027 opening. What is left is under "Still to do" below.
 
 ## How ordering works
 
@@ -209,6 +213,10 @@ Services:
   `ApiError` (or `bad()`) with a message written for the person and it is
   sent as `{ error }`. Never read the database from a page or layout, and
   never use `export const dynamic` or `revalidate` (Cache Components is on).
+  The one exception is `getSiteStatus()` in `src/server/site-status.ts`
+  (season, hours, whether ordering is on, practice or not): it is cached with
+  `'use cache'` under a tag that saving the settings clears, and the header,
+  home page, layout and `robots.ts` read it.
 - Sign-in is our own: scrypt password hashes, random session tokens stored
   only as SHA-256, httpOnly cookies (`macks_staff`, `macks_customer`).
   `requireStaff("manager")` in a route checks the role.
@@ -224,8 +232,35 @@ Services:
   rebuilds every order from the menu and the server prices it.
 - Practice mode is a property of the database (`practice_clock.enabled`), not
   of the code: the practice site and the live site run the same build.
-  Payments on a practice database are pretend (test card 4111 1111 1111 1111)
-  or Square's sandbox, never real.
+  Payments on a practice database are pretend (test card 4111 1111 1111 1111,
+  declined card 4000 0000 0000 0002) or Square's sandbox, never real.
+  `paymentMode()` in `src/server/payments.ts` decides: a practice database
+  refuses production Square keys, and a live database charges only with
+  `SQUARE_ENVIRONMENT=production` and a token.
+- Paying is built so that a lost answer from the card company can never leave
+  a charge without an order. A paid order is first written as a held
+  (`pending`) row, then the card is charged, then the row is confirmed. A
+  clear refusal deletes the row. No answer keeps it (`PaymentUnknown`, the
+  browser is told to retry with the same checkout key); the retry finds the
+  same row and asks Square for a payment with that order code before charging
+  again. `settleHeldOrders()` refunds and removes holds that got no answer
+  after 15 minutes. The checkout key is stored only as a hash, and the same
+  request sent twice returns the same order. Keep these properties when
+  touching `placeOnlineOrder`, `placeInPersonOrder` or `payments.ts`;
+  `payment-safety.test.ts` plays each case against a pretend Square.
+- Limits (`countAttempt` in `src/server/limits.ts`): pay tries, table orders,
+  new accounts and sign-ins are counted per address (and per table or name).
+  The order limits are ten or more times roomier on a practice database so a
+  practice night from one building is not cut short.
+- Emails are written to the `emails` table first and sent by
+  `sendWaitingEmails` (`src/server/email-send.ts`) through Resend once
+  `RESEND_API_KEY` and `EMAIL_FROM` are set; until then staff can read them on
+  the Emails screen. Practice emails carry "[Practice]" in the subject.
+- Opening hours are two-way with Square (`src/server/square-hours.ts`): saved
+  hours are sent to Square, Square's are pulled in, and a failed send is
+  remembered and retried. Sending only happens with Square keys present.
+- A new member of staff must choose their own password at first sign-in;
+  changing a password signs out that person's other devices.
 - Words on screen are for restaurant staff and customers, not developers:
   plain English, no jargon.
 
@@ -240,6 +275,47 @@ Services:
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: run all
   four before committing; CI runs the same. `npm test` uses the local
   `macks_test` database (or `TEST_DATABASE_URL`) and wipes it.
+- `npm run test:e2e`: the browser tests in `e2e/` (see `e2e/README.md`). They
+  build the site, start it on port 3210 and wipe the `macks_e2e` database. A
+  server left running on 3210 is reused, so stop it after changing code
+  (`fuser -k 3210/tcp`). Run them before merging anything that touches
+  ordering, the board or the staff screens; CI runs them as the `browser` job.
+- After adding a route, `npx next typegen` refreshes the route types.
+- `node scripts/add-login.mjs`: the first admin login on a new database.
+  `node scripts/practice-setup.mjs`: turns an empty database into a practice
+  site (it refuses one that holds real card orders).
+- The practice database on Supabase is migrated by hand: apply each new file
+  in `db/migrations/` and add its name to `schema_migrations`.
+
+## Still to do
+
+Needs the owner (he enters keys himself, never in chat):
+
+- `DATABASE_URL` in Vercel, so the deployed practice site can reach Supabase.
+- A Square developer application; its Sandbox access token and application
+  ID in Vercel as `SQUARE_ACCESS_TOKEN` and `SQUARE_APPLICATION_ID`
+  (`SQUARE_ENVIRONMENT` left unset). Until then the practice site takes the
+  pretend test card, which works without Square.
+- For go-live: a second Supabase project for live data, production Square
+  keys, an email service (Resend) with a from-address on the restaurant's
+  domain, the domain pointed at Vercel, a read of the terms and privacy
+  pages, and the owner's sign-off before any real payment.
+
+Not yet proven or built:
+
+- Every Square call (charge with tip, refund, itemised order, hours) is
+  written from Square's documentation and has never run against Square.
+  `SquareCardForm.tsx` has only run against a stand-in. Make one sandbox
+  payment, refund and hours change, and fix what differs, before trusting it.
+- Sending email for real, and trying the pages on real phones and tablets.
+- The new website design (see Decisions).
+- Customers cannot reset a forgotten password yet.
+- Table QR codes carry only the table name, so someone who knows the address
+  could send an order to a table from elsewhere. Limits and the pay-later
+  default keep the damage small; a secret per table would close it.
+- A declined card leaves an unpaid open order in Square's records.
+- The order email holds the cancel link, and `emails.body_text` stores it in
+  clear text (staff see it masked).
 
 ## Layout
 
@@ -247,9 +323,12 @@ Services:
   `src/app/api/`: everything the screens ask the server.
 - `src/components/`: shared pieces (header, footer, menu board);
   `src/components/staff/`: the order board and staff pieces
+- `src/components/order/`: the customer ordering pages (menu, pie builder,
+  cart, checkout, card forms, order status, account)
 - `src/lib/`: ordering logic with tests beside it
 - `src/server/`: database, sign-in, orders, payments, practice night
 - `db/migrations/`: the database schema. `scripts/`: set-up scripts
+- `e2e/`: browser tests that play out a night at Mack's
 - `src/data/menu.ts`: menu, toppings and prices
 - `src/data/site.ts`: address, phone and links
 - `public/brand/`: logos

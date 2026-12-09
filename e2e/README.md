@@ -7,6 +7,10 @@ database, and play out a night at Mack's:
   works the board, orders are cancelled and refunded, the report adds up.
 - `busy-night.spec.ts`: the practice night that runs by itself (pretend
   customers and a pretend kitchen on a busy Friday).
+- `order.spec.ts`: the customer's own pages clicked through: build a pie,
+  check out, a declined card, cancel, an account, a table and the counter,
+  on a computer and at a phone's width.
+- `admin.spec.ts`: the staff screens and who may open which.
 - `site.spec.ts`: the public pages, and how settings changes show on them.
 
 Run them with `npm run test:e2e`. That builds the site, starts it on port
