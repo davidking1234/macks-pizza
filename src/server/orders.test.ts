@@ -180,8 +180,8 @@ describe("cancelling", () => {
   it("lets an admin refund part of an order", async () => {
     await placeOnlineOrder(sql, online());
     const [order] = (await loadDay(sql, FRIDAY)).orders;
-    await refundOrder(sql, order.id, 800, admin);
-    await expect(refundOrder(sql, order.id, 2500, admin)).rejects.toThrow(/more than is left/);
+    await refundOrder(sql, order.id, 800, admin, 0);
+    await expect(refundOrder(sql, order.id, 2500, admin, 800)).rejects.toThrow(/more than is left/);
     expect((await loadDay(sql, FRIDAY)).orders[0].refunded).toBe(800);
   });
 });

@@ -197,12 +197,16 @@ test("a boss refunds part of an order; the kitchen login may not", async ({ brow
   const lee = day.orders.find((order) => order.name === "Lee Late")!;
 
   const kitchen = await staff(browser, "kitchen");
-  const answer = await refused(kitchen.request, `/api/staff/orders/${lee.id}`, { action: "refund", amountCents: 300 });
+  const answer = await refused(kitchen.request, `/api/staff/orders/${lee.id}`, { action: "refund", amountCents: 300, alreadyRefunded: 0 });
   expect(answer.status).toBe(403);
   await kitchen.close();
 
-  const { order } = await call<{ order: { refunded: number; total: number } }>(boss.request, `/api/staff/orders/${lee.id}`, { action: "refund", amountCents: 300 });
+  const { order } = await call<{ order: { refunded: number; total: number } }>(boss.request, `/api/staff/orders/${lee.id}`, { action: "refund", amountCents: 300, alreadyRefunded: 0 });
   expect(order.refunded).toBe(300);
+
+  // The same press arriving again, late, pays nothing more.
+  const again = await refused(boss.request, `/api/staff/orders/${lee.id}`, { action: "refund", amountCents: 300, alreadyRefunded: 0 });
+  expect(again.status).toBe(409);
 });
 
 test("pausing online orders stops new ones until it is lifted", async () => {

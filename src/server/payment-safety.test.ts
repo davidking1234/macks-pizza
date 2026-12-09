@@ -297,7 +297,7 @@ describe("refunds that fail", () => {
     square.refundsDown = true;
     await expect(cancelByStaff(sql, order.id, admin)).rejects.toMatchObject({ status: 502, message: expect.stringContaining("refund did not go through") });
     expect((await orders())[0]).toMatchObject({ status: "open", refunded_cents: 0 });
-    await expect(refundOrder(sql, order.id, 500, admin)).rejects.toMatchObject({ status: 502 });
+    await expect(refundOrder(sql, order.id, 500, admin, 0)).rejects.toMatchObject({ status: 502 });
 
     square.refundsDown = false;
     await cancelByStaff(sql, order.id, admin);
@@ -308,9 +308,22 @@ describe("refunds that fail", () => {
     const square = pretendSquare();
     await placeOnlineOrder(sql, online({ sourceId: "cnon:card-ok" }));
     const [order] = (await loadDay(sql, FRIDAY)).orders;
-    await Promise.allSettled([refundOrder(sql, order.id, 1000, admin), refundOrder(sql, order.id, 1000, admin)]);
+    await Promise.allSettled([refundOrder(sql, order.id, 1000, admin, 0), refundOrder(sql, order.id, 1000, admin, 0)]);
     expect(square.refunds).toHaveLength(1);
     expect((await orders())[0].refunded_cents).toBe(1000);
+  });
+
+  it("refuses a second press that arrives after the first refund has finished", async () => {
+    const square = pretendSquare();
+    await placeOnlineOrder(sql, online({ sourceId: "cnon:card-ok" }));
+    const [order] = (await loadDay(sql, FRIDAY)).orders;
+    await refundOrder(sql, order.id, 1000, admin, 0);
+    await expect(refundOrder(sql, order.id, 1000, admin, 0)).rejects.toMatchObject({ status: 409 });
+    expect(square.refunds).toHaveLength(1);
+    expect((await orders())[0].refunded_cents).toBe(1000);
+    // Having looked again, the admin can refund more.
+    await refundOrder(sql, order.id, 500, admin, 1000);
+    expect((await orders())[0].refunded_cents).toBe(1500);
   });
 });
 

@@ -13,7 +13,8 @@ export const GET = route<Context>(async (_request, context) => {
 
 /**
  * Changes an order. `action` is one of: edit (with `text`), done, reopen,
- * paid, unpaid, move (with `time`), cancel, refund (with `amountCents`).
+ * paid, unpaid, move (with `time`), cancel, refund (with `amountCents` and
+ * `alreadyRefunded`, the amount the screen showed as refunded so far).
  */
 export const POST = route<Context>(async (request, context) => {
   const user = await requireStaff();
@@ -40,7 +41,7 @@ export const POST = route<Context>(async (request, context) => {
       await cancelByStaff(sql, id, actor);
       break;
     case "refund":
-      await refundOrder(sql, id, Number(body.amountCents), actor);
+      await refundOrder(sql, id, Number(body.amountCents), actor, Number(body.alreadyRefunded));
       break;
     default:
       throw bad("Unknown action.");

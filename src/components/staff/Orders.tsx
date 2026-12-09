@@ -295,12 +295,17 @@ function Refund({ order, onRefunded }: { order: OrderDetail; onRefunded: (order:
     setBusy(true);
     setProblem("");
     try {
-      const data = await api<{ order: OrderDetail }>(`/api/staff/orders/${order.id}`, { action: "refund", amountCents: cents });
+      const data = await api<{ order: OrderDetail }>(`/api/staff/orders/${order.id}`, { action: "refund", amountCents: cents, alreadyRefunded: order.refunded });
       setDone(`Refunded ${formatMoney(cents)} to the card.`);
       setAmount("");
       onRefunded(data.order);
     } catch (error) {
       setProblem(explain(error, reload));
+      // Someone refunded it in the meantime: show the order as it is now.
+      if ((error as { status?: number }).status === 409) {
+        const fresh = await api<{ order: OrderDetail }>(`/api/staff/orders/${order.id}`).catch(() => undefined);
+        if (fresh) onRefunded(fresh.order);
+      }
     } finally {
       setBusy(false);
       setAsking(false);

@@ -1105,9 +1105,17 @@ export async function cancelByStaff(sql: Sql, id: string, actor: Actor): Promise
 }
 
 /** Admin: refunds part or all of a card payment without cancelling. */
-export async function refundOrder(sql: Sql, id: string, amountCents: number, actor: Actor): Promise<void> {
+/**
+ * `seenRefundedCents` is how much the screen showed as already refunded when
+ * the button was pressed. If the order has been refunded since (a second
+ * press, or someone else), nothing is paid out and the admin is asked to look again.
+ */
+export async function refundOrder(sql: Sql, id: string, amountCents: number, actor: Actor, seenRefundedCents: number): Promise<void> {
   if (actor.role !== "admin") throw new ApiError(403, "Only an admin can refund.");
   const found = await findOrder(sql, id);
+  if (seenRefundedCents !== found.row.refunded_cents) {
+    throw new ApiError(409, "This order has just been refunded. Look at it again before refunding any more.");
+  }
   const remaining = found.row.total_cents - found.row.refunded_cents;
   if (!found.row.paid || !found.row.square_payment_id) throw bad("This order was not paid by card, so there is nothing to refund here.");
   if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > remaining) {
