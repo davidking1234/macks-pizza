@@ -7,8 +7,8 @@
  *
  * Prices are in cents and include sales tax, as on the printed menu.
  * Price source: the live Square-fed menu, last updated April 17, 2026.
- * Entries marked UNCONFIRMED come from older documents that disagree with
- * each other; see README "Open questions" before relying on them.
+ * Square is the authority on prices. Entries marked UNCONFIRMED are not on
+ * the public menu and still need to be read from the Square catalog.
  */
 
 export type SizeId = "large" | "myPie" | "glutenFree";
@@ -113,9 +113,9 @@ export const toppings: string[] = [
 ];
 
 /**
- * UNCONFIRMED. Whole-pie prices are from the April 2024 printed menu; the
- * half-pie prices and a $4 My Pie topping appear only in the 2024 menu
- * details document. No gluten free topping price is written down anywhere.
+ * UNCONFIRMED until read from Square. Whole-pie prices are from the April
+ * 2024 printed menu; half-pie prices are from the 2024 menu details document.
+ * No gluten free topping price is written down anywhere.
  */
 export const extraToppingPrice = {
   large: { whole: 500, half: 400 },
@@ -149,16 +149,10 @@ export const salads: SimpleItem[] = [
       "Romaine lettuce, parmesan, croutons and Mack's own home made Caesar vinaigrette, made with pure EVOO, red wine vinegar, lemon, garlic and spices",
     price: 1000,
   },
-  { id: "dressing-side", name: "Side of Dressing", price: 100 },
   { id: "dressing-bottle", name: "Bottle of Dressing", description: "Mack's own home made Caesar vinaigrette", price: 800 },
 ];
 
-export const sides: SimpleItem[] = [
-  { id: "topping-side", name: "Side of a Topping", description: "Chicken, olives, sauce and so on", price: 400 },
-];
-
 export const drinks: SimpleItem[] = [
-  // UNCONFIRMED: Square says $8, the printed menu and details document say $6.
   { id: "two-liter", name: "Two Liter Soda", description: "Coke, Diet Coke or Sprite. Take out only", price: 800 },
   { id: "water", name: "Bottle of Water", price: 300 },
   { id: "juice", name: "Bottle of Juice", price: 300 },

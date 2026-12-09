@@ -22,21 +22,62 @@ when a decision changes.
 ## What we are building
 
 1. Public website: home, menu, family story, photo gallery, home-bake
-   instructions, hours and location.
-2. Online ordering for pickup, paid by card through Square.
-3. Table ordering from a phone via QR code, switched on only when short-staffed.
-4. Kitchen display (KDS): a browser page for desktop, tablet or phone.
-5. A "closed for the season" mode with the reopening date.
+   instructions, hours and location. Home, menu and home-bake pages exist.
+2. Online ordering in three modes (see below), paid through Square.
+3. The order board: a live browser page that replaces the shared Google Doc
+   the kitchen uses today, on desktop, tablet and phone.
+4. A staff screen for entering phone orders and controlling pickup times.
+5. A "closed for the season" mode with the reopening date (`src/data/site.ts`).
 
-Only the project foundation exists so far. The ordering and KDS requirements
-have not been written down yet; ask the owner before designing them.
+The owner wants a working demo well before the April opening so the family
+can try it.
+
+## How ordering works
+
+From the family's requirements (`docs/reference/ordering-requirements.docx`).
+Not built yet; confirm the open points with the owner before designing.
+
+Today every order is typed into one shared Google Doc that all kitchen
+devices watch. The doc is a list of five-minute blocks (11:35 to 9:20). Each
+pie is one line of shorthand ("P 1/2 pep", "Mp ga"); the last line of an order
+carries the time, name or table, and amount due. Staff stamp each pie IN (in
+the oven) and OUT (done). The new board must keep this look and speed, with
+online orders arriving by themselves.
+
+Three order modes:
+
+- Pick-up: online customers and phone orders entered by staff. Has a name and
+  a time chosen from the times on offer. Staff may give any time, even a full
+  one. Online orders pay by card; phone orders pay at pickup.
+- Dine-in: ordered from the table. Has a table number and no time choice; it
+  appears on the board five minutes after it is placed. Paid at the end of
+  the meal, after which the table clears for the next party.
+- Walk-in: ordered at the counter to take away. Same five-minute rule, table
+  is "counter", paid when ordering.
+
+Pickup capacity, per five-minute block, with both numbers set by staff:
+
+- Maximum pickup pies (for example 20): an order that would push a block past
+  the maximum moves to the next block.
+- Minimum pickup pies (for example 15): orders normally each take their own
+  minute within a block; once all five minutes are taken, online orders share
+  minutes until the block reaches the minimum.
+- Staff can remove individual times from what online customers are offered.
+
+Seating: booths b1-b4, tables t1-t4, outside o1-o4.
+
+Shorthand: p pie, mp My Pie, sl slice; pep, mush, xch, on, gp, sge, rob
+(broccoli rabe), brocc, g, s (seasoning), chick, mb, rrp, spin, bo, ric, tom,
+sdt, anch; bw, ww, rg, ws, gn, mm, oc, ga, sb, tc, rc (red Crest), wc (white
+Crest); wd well done, OL online order.
 
 ## Decisions
 
 - One repository and one Next.js app. The site, ordering and KDS share the
   menu, order types and Square integration, so splitting them would only add
   overhead. The KDS will live under its own route behind a staff login.
-- The menu lives in `src/data/menu.ts`, not in Square. Each specialty pie is
+- Square is the authority on prices. The menu's structure lives in
+  `src/data/menu.ts`. Each specialty pie is
   defined once and offered in three sizes (Large, My Pie, Gluten Free). Square
   stores each pie once per size; mapping to Square item IDs comes with ordering.
 - Prices are stored in cents and include sales tax.
@@ -52,7 +93,10 @@ have not been written down yet; ask the owner before designing them.
 ## Layout
 
 - `src/app/`: pages (App Router)
+- `src/components/`: shared pieces (header, footer, menu board)
 - `src/data/menu.ts`: menu, toppings and prices
+- `src/data/site.ts`: address, phone, hours and season settings
 - `public/brand/`: logos
+- `public/photos/`: family and food photos
 - `docs/reference/`: source documents from the family (printed menu, menu
-  details)
+  details, ordering requirements)

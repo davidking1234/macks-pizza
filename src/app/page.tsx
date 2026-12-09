@@ -1,20 +1,173 @@
 import Image from "next/image";
+import Link from "next/link";
+import { hours, season, site } from "@/data/site";
 
-// Placeholder until the real home page is built.
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-6 bg-charcoal p-8 text-center text-white">
-      <Image
-        src="/brand/logo-white.svg"
-        alt="Mack's Pizza of Stone Harbor"
-        width={338}
-        height={171}
-        priority
-      />
-      <p className="text-lg">A new website is on the way.</p>
-      <p className="text-sm text-sand">
-        8301 3rd Avenue, Stone Harbor, NJ · (609) 368-6224
-      </p>
-    </main>
+    <>
+      <section className="relative flex min-h-[70vh] items-center justify-center overflow-hidden bg-charcoal px-6 py-24 text-center text-white">
+        <Image
+          src="/photos/tossing-dough-vintage.jpg"
+          alt="A Mack family pizza maker tossing dough in the original shop"
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover opacity-40"
+        />
+        <div className="relative max-w-3xl">
+          {season.closed && (
+            <p className="text-sm uppercase tracking-widest">
+              {season.closedBanner}
+            </p>
+          )}
+          <h1 className="mt-3 text-4xl font-bold sm:text-6xl">{site.name}</h1>
+          <p className="mt-5 text-xl">{site.tagline}</p>
+          <div className="mt-8 flex flex-wrap justify-center gap-4">
+            <Link
+              href="/menu"
+              className="rounded-md bg-navy px-8 py-3 text-xl text-white hover:bg-navy/85"
+            >
+              See the Menu
+            </Link>
+            <a
+              href={site.phone.href}
+              className="rounded-md bg-white px-8 py-3 text-xl text-charcoal hover:bg-sand"
+            >
+              Call Now
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {season.closed && (
+        <section className="bg-sky px-6 py-12 text-center text-navy">
+          <h2 className="text-2xl font-bold sm:text-3xl">
+            {season.closedHeadline}
+          </h2>
+          <p className="mt-3 text-2xl">{season.closedNote}</p>
+        </section>
+      )}
+
+      <section className="mx-auto max-w-5xl px-6 py-16">
+        <h2 className="text-center text-4xl font-bold">Find Us</h2>
+        <div className="mt-8 grid gap-8 rounded-lg bg-white p-8 shadow-sm sm:grid-cols-3">
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
+              Address
+            </h3>
+            <p className="mt-2">
+              <a href={site.address.mapUrl} className="underline">
+                {site.address.street}
+                <br />
+                {site.address.cityStateZip}
+              </a>
+            </p>
+            <p className="mt-1 italic">{site.address.note}</p>
+          </div>
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
+              Phone
+            </h3>
+            <p className="mt-2">
+              <a href={site.phone.href} className="underline">
+                {site.phone.display}
+              </a>
+            </p>
+          </div>
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
+              Hours
+            </h3>
+            {season.closed ? (
+              <p className="mt-2">{season.closedHeadline}</p>
+            ) : (
+              <dl className="mt-2">
+                {hours.map((h) => (
+                  <div key={h.day} className="flex justify-between gap-4">
+                    <dt className="font-bold">{h.day}</dt>
+                    <dd>{h.hours}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-3xl px-6 pb-20">
+        <h2 className="text-center text-4xl font-bold">The Mack&rsquo;s Legend</h2>
+        <div className="mt-8 space-y-6">
+          <p>
+            Pizza for the Mack family is a way of life. When our grandfather,
+            Anthony Mackrone, &ldquo;Tony Mack&rdquo;, took his Trenton, New
+            Jersey tomato pie to the Wildwood boardwalk in 1953, he took his
+            wife Lena and four children, Duke, Joe, Kitty and Vincent with him.
+            From Nottingham Way to Wildwood Avenue, Tony Mack moved a product
+            from quiet success in Trenton to an overnight sensation on the
+            Jersey Shore. In 1956, he provided an opportunity to his cousin,
+            Frank Manco to join him in Ocean City and Mack-Manco Pizza was born.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Image
+              src="/photos/counter-1950s.jpg"
+              alt="The Mack family behind the counter of the original Mack's Pizza"
+              width={577}
+              height={432}
+              className="w-full rounded"
+            />
+            <Image
+              src="/photos/young-pizza-maker.jpg"
+              alt="A young member of the Mack family spinning a pizza"
+              width={572}
+              height={429}
+              className="w-full rounded"
+            />
+          </div>
+          <p>
+            Six grandchildren followed Tony into the business. The pictures
+            displayed here depict just how those grandchildren learned to spin
+            pizza at the same time they started to walk, entered the Wildwood
+            Baby Parades in pizza themed floats, poured birch beers from the
+            barrel off the front counter and stood by their &ldquo;Uncle Joe
+            Mack&rdquo; as he taught them how to work the peel boards.
+          </p>
+          <p>
+            No wonder all six of them still love the business and love the
+            product. Most put themselves through college working in Wildwood.
+            For Bob Moloney, Tony&rsquo;s second oldest grandson, the passion
+            drove him to open another store in Stone Harbor New Jersey in 1987.
+            After graduating from Trenton State College with his Master&rsquo;s
+            Degree in Education, he moved his career to Cape May Court House and
+            in honor of the man who started it all, Bob named the new store
+            &ldquo;Mackrone&rsquo;s Pizza&hellip;the original Mack&rsquo;s
+            Pizza&rdquo; right in Stone Harbor, New Jersey. Now, in the quaint
+            town of Stone Harbor, directly between his grandfather&rsquo;s first
+            businesses in Wildwood and Ocean City, Bob continues to toss that
+            pizza to the enjoyment of the lines of customers who wait patiently
+            for the school year to end so Bob can open his doors.
+          </p>
+          <p>
+            This Mack&rsquo;s Pizza of Stone Harbor has developed specialty
+            pizzas named after Wildwood Boardwalk landmarks and memories. From
+            the &ldquo;Tram Car&rdquo; (a meat lover&rsquo;s pizza) named for
+            that annoying but ever present tram screaming &ldquo;watch the tram
+            car please&rdquo; as the Mack kids tossed and sold that pizza over
+            the front counter&hellip;to the &ldquo;Golden Nugget&rdquo; (white
+            pizza with fresh tomatoes, mushrooms and extra cheese) named for the
+            roller coaster ride that preceded the metal skyscraping nightmares
+            that now line the boardwalk piers&hellip;to the
+            &ldquo;Wildwood&rdquo; (a classic sausage, onion, green pepper and
+            extra cheese) named for the classic town itself.
+          </p>
+          <p>
+            Now, in 2024, Tony Mack&rsquo;s great grandchildren are following in
+            their parents footsteps as they work their way through college
+            tossing the original Mack&rsquo;s famous pizza! Come and visit Mike,
+            Laura, Nicole, Kevin, Stephen, Sarah and David as they continue
+            their Mack&rsquo;s Pizza legacy.
+          </p>
+        </div>
+      </section>
+    </>
   );
 }

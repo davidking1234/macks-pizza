@@ -15,11 +15,21 @@
   --color-sand: var(--sand);
   --color-sky: var(--sky);
   --color-charcoal: var(--charcoal);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-fell), Georgia, serif;
+  --font-heading: var(--font-merriweather), Georgia, serif;
 }
 
 body {
   background: var(--cream);
   color: var(--charcoal);
+  font-family: var(--font-fell), Georgia, serif;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-merriweather), Georgia, serif;
+  line-height: 1.2;
 }
