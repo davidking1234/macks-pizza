@@ -14,21 +14,26 @@ interface Email {
   body: string;
   createdAt: string;
   sent: boolean;
+  /** Why it did not go out, when sending failed. */
+  problem?: string;
 }
 
 export default function Emails() {
   const { practice, reload } = useStaff();
   const [emails, setEmails] = useState<Email[] | null>(null);
+  /** False until the email service is connected: emails are only kept here. */
+  const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [asked, setAsked] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    api<{ emails: Email[] }>("/api/staff/emails")
+    api<{ emails: Email[]; sending?: boolean }>("/api/staff/emails")
       .then((data) => {
         if (!alive) return;
         setEmails(data.emails);
+        setSending(Boolean(data.sending));
         setProblem("");
       })
       .catch((error) => alive && setProblem(explain(error, reload)));
@@ -39,7 +44,14 @@ export default function Emails() {
 
   return (
     <StaffFrame>
-      {practice && <div className="notice">This is the practice site: nothing here is really sent. These are the emails customers would have received.</div>}
+      {emails && !sending && (
+        <div className="notice">
+          {practice
+            ? "This is the practice site: nothing here is really sent. These are the emails customers would have received."
+            : "The email service is not connected yet, so these emails are kept here but not sent to customers."}
+        </div>
+      )}
+      {emails && sending && practice && <div className="notice">Emails from the practice site are really sent, with [Practice] at the start of the subject.</div>}
       <div className="page">
         <div className="inner">
           <div className="card">
@@ -68,9 +80,14 @@ export default function Emails() {
                         <span className="to">To {email.to}</span>
                         <span className="when">
                           {formatStamp(email.createdAt)}
-                          {!practice && (email.sent ? " · sent" : " · not sent yet")}
+                          {sending && (email.sent ? " · sent" : email.problem ? " · not sent" : " · waiting to send")}
                         </span>
                       </button>
+                      {isOpen && email.problem && (
+                        <p className="error" role="alert">
+                          This email could not be sent. {email.problem}
+                        </p>
+                      )}
                       {isOpen && <div className="email-body">{email.body}</div>}
                     </li>
                   );
