@@ -1,0 +1,51 @@
+/**
+ * Helpers for tests that use a real database. They use the local `macks_test`
+ * database (or TEST_DATABASE_URL), never the one in DATABASE_URL.
+ */
+
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import postgres from "postgres";
+import { defaultSettings, type Settings } from "@/lib/settings";
+import { setPretendTime } from "./clock";
+import type { Sql } from "./db";
+
+const url = process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/macks_test";
+
+let shared: Sql | undefined;
+
+/** An empty database with the current schema, marked as a practice site. */
+export async function testDb(): Promise<Sql> {
+  if (!shared) {
+    shared = postgres(url, { prepare: false, max: 5, onnotice: () => {} });
+    await shared.unsafe("drop schema public cascade; create schema public;");
+    const dir = path.join(process.cwd(), "db", "migrations");
+    for (const name of (await readdir(dir)).filter((file) => file.endsWith(".sql")).sort()) {
+      await shared.unsafe(await readFile(path.join(dir, name), "utf8"));
+    }
+  }
+  await shared.unsafe(`
+    truncate orders, order_items, closed_blocks, day_state, emails, activity, sessions, login_attempts, staff, customers cascade;
+    update settings set data = '{}'::jsonb;
+    update practice_clock set enabled = true, pretend_time = null, set_at = null, running = true, speed = 1, sim = null;
+  `);
+  return shared;
+}
+
+export async function closeTestDb(): Promise<void> {
+  await shared?.end();
+  shared = undefined;
+}
+
+/** A Friday in the season. */
+export const FRIDAY = "2027-07-09";
+export const SATURDAY = "2027-07-10";
+
+/** Opens the restaurant and stops the clock at a time on a busy Friday. */
+export async function openAt(sql: Sql, minutes: number, changes: Partial<Settings> = {}, day = FRIDAY): Promise<void> {
+  const settings: Settings = { ...defaultSettings, season: { ...defaultSettings.season, closed: false }, ...changes };
+  await sql`update settings set data = ${sql.json(settings as never)}`;
+  await setPretendTime(sql, day, minutes, false);
+}
+
+export const at = (hour: number, minute = 0) => hour * 60 + minute;

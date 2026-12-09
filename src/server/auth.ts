@@ -1,0 +1,322 @@
+/**
+ * Signing in, for staff and for customers.
+ *
+ * A session is a random token in an httpOnly cookie. Only its SHA-256 is
+ * stored, so a copy of the database cannot be used to sign in.
+ */
+
+import { ApiError, bad } from "./errors";
+import type { Db } from "./db";
+import { hashPassword, hashToken, newToken, verifyPassword } from "./passwords";
+
+export type Role = "employee" | "manager" | "admin";
+export const roles: Role[] = ["employee", "manager", "admin"];
+const rank: Record<Role, number> = { employee: 1, manager: 2, admin: 3 };
+
+export function roleAtLeast(role: Role, needed: Role): boolean {
+  return rank[role] >= rank[needed];
+}
+
+export interface StaffUser {
+  id: string;
+  sessionId: string;
+  name: string;
+  username: string;
+  /** The role in force: the real one, or a lower one being tried out. */
+  role: Role;
+  realRole: Role;
+  isKitchen: boolean;
+  mustChangePassword: boolean;
+}
+
+export interface CustomerUser {
+  id: string;
+  sessionId: string;
+  email: string;
+  name: string;
+  phone?: string;
+}
+
+const STAFF_DAYS = 30;
+/** Kitchen devices stay signed in for the season. */
+const KITCHEN_DAYS = 240;
+const CUSTOMER_DAYS = 90;
+const ATTEMPT_LIMIT = 8;
+const ATTEMPT_WINDOW_MINUTES = 15;
+
+async function tooManyAttempts(sql: Db, key: string): Promise<boolean> {
+  const [row] = await sql<{ count: number }[]>`
+    select count(*)::int as count from login_attempts
+    where key = ${key} and at > now() - make_interval(mins => ${ATTEMPT_WINDOW_MINUTES})`;
+  return row.count >= ATTEMPT_LIMIT;
+}
+
+async function checkAttempts(sql: Db, keys: string[]): Promise<void> {
+  for (const key of keys) {
+    if (await tooManyAttempts(sql, key)) {
+      throw new ApiError(429, "Too many tries. Please wait 15 minutes and try again.");
+    }
+  }
+}
+
+async function recordFailure(sql: Db, keys: string[]): Promise<void> {
+  for (const key of keys) await sql`insert into login_attempts (key) values (${key})`;
+  await sql`delete from login_attempts where at < now() - interval '1 day'`;
+}
+
+async function startSession(
+  sql: Db,
+  who: { staffId?: string; customerId?: string },
+  days: number,
+): Promise<{ token: string; days: number }> {
+  const token = newToken();
+  await sql`
+    insert into sessions (token_hash, staff_id, customer_id, expires_at)
+    values (${hashToken(token)}, ${who.staffId ?? null}, ${who.customerId ?? null}, now() + make_interval(days => ${days}))`;
+  await sql`delete from sessions where expires_at < now()`;
+  return { token, days };
+}
+
+export async function endSession(sql: Db, token: string): Promise<void> {
+  await sql`delete from sessions where token_hash = ${hashToken(token)}`;
+}
+
+// Staff
+
+export function cleanUsername(value: unknown): string {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+export function checkPassword(value: unknown): string {
+  const password = String(value ?? "");
+  if (password.length < 8) throw bad("Passwords need at least 8 characters.");
+  if (password.length > 200) throw bad("That password is too long.");
+  return password;
+}
+
+export async function loginStaff(
+  sql: Db,
+  input: { username: unknown; password: unknown; ip: string },
+): Promise<{ token: string; days: number }> {
+  const username = cleanUsername(input.username);
+  const password = String(input.password ?? "");
+  const keys = [`staff:${username}`, `ip:${input.ip}`];
+  await checkAttempts(sql, keys);
+
+  const [staff] = await sql<{ id: string; password_hash: string; is_kitchen: boolean }[]>`
+    select id, password_hash, is_kitchen from staff where username = ${username} and active`;
+  if (!staff || !(await verifyPassword(password, staff.password_hash))) {
+    await recordFailure(sql, keys);
+    throw new ApiError(401, "That name and password do not match.");
+  }
+  return startSession(sql, { staffId: staff.id }, staff.is_kitchen ? KITCHEN_DAYS : STAFF_DAYS);
+}
+
+export async function staffFromToken(sql: Db, token: string | undefined): Promise<StaffUser | null> {
+  if (!token) return null;
+  const [row] = await sql<
+    {
+      session_id: string;
+      id: string;
+      name: string;
+      username: string;
+      role: Role;
+      acting_role: Role | null;
+      is_kitchen: boolean;
+      must_change_password: boolean;
+    }[]
+  >`
+    select s.id as session_id, st.id, st.name, st.username, st.role, s.acting_role, st.is_kitchen, st.must_change_password
+    from sessions s join staff st on st.id = s.staff_id
+    where s.token_hash = ${hashToken(token)} and s.expires_at > now() and st.active`;
+  if (!row) return null;
+  // Someone can try out a lower role, never a higher one.
+  const acting = row.acting_role && rank[row.acting_role] <= rank[row.role] ? row.acting_role : row.role;
+  return {
+    id: row.id,
+    sessionId: row.session_id,
+    name: row.name,
+    username: row.username,
+    role: acting,
+    realRole: row.role,
+    isKitchen: row.is_kitchen,
+    mustChangePassword: row.must_change_password,
+  };
+}
+
+/** Try the site as a lower role. Null goes back to the person's own role. */
+export async function setActingRole(sql: Db, user: StaffUser, role: Role | null): Promise<void> {
+  if (role && !roles.includes(role)) throw bad("Unknown role.");
+  if (role && rank[role] > rank[user.realRole]) throw new ApiError(403, "You cannot switch to a higher role.");
+  await sql`update sessions set acting_role = ${role} where id = ${user.sessionId}`;
+}
+
+export async function changeStaffPassword(sql: Db, staffId: string, current: unknown, next: unknown): Promise<void> {
+  const [staff] = await sql<{ password_hash: string }[]>`select password_hash from staff where id = ${staffId}`;
+  if (!staff || !(await verifyPassword(String(current ?? ""), staff.password_hash))) {
+    throw new ApiError(401, "Your current password is not right.");
+  }
+  await sql`
+    update staff set password_hash = ${await hashPassword(checkPassword(next))}, must_change_password = false
+    where id = ${staffId}`;
+}
+
+export interface StaffRecord {
+  id: string;
+  name: string;
+  username: string;
+  role: Role;
+  isKitchen: boolean;
+  active: boolean;
+  mustChangePassword: boolean;
+}
+
+export async function listStaff(sql: Db): Promise<StaffRecord[]> {
+  const rows = await sql<
+    { id: string; name: string; username: string; role: Role; is_kitchen: boolean; active: boolean; must_change_password: boolean }[]
+  >`select id, name, username, role, is_kitchen, active, must_change_password from staff order by is_kitchen desc, name`;
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    username: row.username,
+    role: row.role,
+    isKitchen: row.is_kitchen,
+    active: row.active,
+    mustChangePassword: row.must_change_password,
+  }));
+}
+
+export async function createStaff(
+  sql: Db,
+  input: { name: unknown; username: unknown; role: unknown; password: unknown; isKitchen?: boolean; mustChangePassword?: boolean },
+): Promise<string> {
+  const name = String(input.name ?? "").trim();
+  const username = cleanUsername(input.username);
+  const role = input.role as Role;
+  if (!name) throw bad("Please give a name.");
+  if (!/^[a-z0-9._-]{2,40}$/.test(username)) throw bad("Sign-in names use letters, numbers, dots and dashes only.");
+  if (!roles.includes(role)) throw bad("Please choose a role.");
+  const [taken] = await sql`select 1 from staff where username = ${username}`;
+  if (taken) throw bad("That sign-in name is already used.");
+  const [row] = await sql<{ id: string }[]>`
+    insert into staff (name, username, role, is_kitchen, password_hash, must_change_password)
+    values (${name}, ${username}, ${role}, ${input.isKitchen ?? false}, ${await hashPassword(checkPassword(input.password))},
+            ${input.mustChangePassword ?? true})
+    returning id`;
+  return row.id;
+}
+
+export async function updateStaff(
+  sql: Db,
+  id: string,
+  changes: { name?: unknown; role?: unknown; active?: unknown; password?: unknown },
+): Promise<void> {
+  const [staff] = await sql<{ id: string; role: Role; active: boolean }[]>`select id, role, active from staff where id = ${id}`;
+  if (!staff) throw new ApiError(404, "That login no longer exists.");
+
+  const nextRole = changes.role === undefined ? staff.role : (changes.role as Role);
+  const nextActive = changes.active === undefined ? staff.active : Boolean(changes.active);
+  if (!roles.includes(nextRole)) throw bad("Please choose a role.");
+  if (staff.role === "admin" && staff.active && (nextRole !== "admin" || !nextActive)) {
+    const [others] = await sql<{ count: number }[]>`
+      select count(*)::int as count from staff where role = 'admin' and active and id <> ${id}`;
+    if (others.count === 0) throw bad("There has to be at least one admin.");
+  }
+
+  if (changes.name !== undefined) {
+    const name = String(changes.name).trim();
+    if (!name) throw bad("Please give a name.");
+    await sql`update staff set name = ${name} where id = ${id}`;
+  }
+  await sql`update staff set role = ${nextRole}, active = ${nextActive} where id = ${id}`;
+  if (changes.password !== undefined) {
+    await sql`
+      update staff set password_hash = ${await hashPassword(checkPassword(changes.password))}, must_change_password = true
+      where id = ${id}`;
+    await sql`delete from sessions where staff_id = ${id}`;
+  }
+  if (!nextActive) await sql`delete from sessions where staff_id = ${id}`;
+}
+
+// Customers
+
+export function cleanEmail(value: unknown): string {
+  const email = String(value ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 200) throw bad("Please enter a valid email address.");
+  return email;
+}
+
+export function cleanPhone(value: unknown): string {
+  const digits = String(value ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  if (digits.length !== 10) throw bad("Please enter a 10 digit phone number.");
+  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
+export function cleanName(value: unknown): string {
+  const name = String(value ?? "").trim().replace(/\s+/g, " ");
+  if (!name) throw bad("Please enter a name for the order.");
+  if (name.length > 60) throw bad("That name is too long.");
+  return name;
+}
+
+export async function registerCustomer(
+  sql: Db,
+  input: { email: unknown; name: unknown; phone?: unknown; password: unknown },
+): Promise<{ token: string; days: number; customerId: string }> {
+  const email = cleanEmail(input.email);
+  const name = cleanName(input.name);
+  const phone = input.phone ? cleanPhone(input.phone) : null;
+  const password = checkPassword(input.password);
+  const [taken] = await sql`select 1 from customers where email = ${email}`;
+  if (taken) throw bad("There is already an account with that email. Try signing in.");
+  const [row] = await sql<{ id: string }[]>`
+    insert into customers (email, name, phone, password_hash)
+    values (${email}, ${name}, ${phone}, ${await hashPassword(password)}) returning id`;
+  // Orders placed as a guest with the same email join the new account.
+  await sql`update orders set customer_id = ${row.id} where customer_id is null and email = ${email}`;
+  return { ...(await startSession(sql, { customerId: row.id }, CUSTOMER_DAYS)), customerId: row.id };
+}
+
+export async function loginCustomer(
+  sql: Db,
+  input: { email: unknown; password: unknown; ip: string },
+): Promise<{ token: string; days: number }> {
+  const email = String(input.email ?? "").trim().toLowerCase();
+  const keys = [`customer:${email}`, `ip:${input.ip}`];
+  await checkAttempts(sql, keys);
+  const [customer] = await sql<{ id: string; password_hash: string }[]>`
+    select id, password_hash from customers where email = ${email}`;
+  if (!customer || !(await verifyPassword(String(input.password ?? ""), customer.password_hash))) {
+    await recordFailure(sql, keys);
+    throw new ApiError(401, "That email and password do not match.");
+  }
+  return startSession(sql, { customerId: customer.id }, CUSTOMER_DAYS);
+}
+
+export async function customerFromToken(sql: Db, token: string | undefined): Promise<CustomerUser | null> {
+  if (!token) return null;
+  const [row] = await sql<{ session_id: string; id: string; email: string; name: string; phone: string | null }[]>`
+    select s.id as session_id, c.id, c.email, c.name, c.phone
+    from sessions s join customers c on c.id = s.customer_id
+    where s.token_hash = ${hashToken(token)} and s.expires_at > now()`;
+  if (!row) return null;
+  return { id: row.id, sessionId: row.session_id, email: row.email, name: row.name, phone: row.phone ?? undefined };
+}
+
+export async function updateCustomer(
+  sql: Db,
+  id: string,
+  changes: { name?: unknown; phone?: unknown; currentPassword?: unknown; newPassword?: unknown },
+): Promise<void> {
+  if (changes.name !== undefined) await sql`update customers set name = ${cleanName(changes.name)} where id = ${id}`;
+  if (changes.phone !== undefined) {
+    await sql`update customers set phone = ${changes.phone ? cleanPhone(changes.phone) : null} where id = ${id}`;
+  }
+  if (changes.newPassword !== undefined) {
+    const [customer] = await sql<{ password_hash: string }[]>`select password_hash from customers where id = ${id}`;
+    if (!customer || !(await verifyPassword(String(changes.currentPassword ?? ""), customer.password_hash))) {
+      throw new ApiError(401, "Your current password is not right.");
+    }
+    await sql`update customers set password_hash = ${await hashPassword(checkPassword(changes.newPassword))} where id = ${id}`;
+  }
+}
