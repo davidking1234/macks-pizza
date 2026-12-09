@@ -12,8 +12,8 @@
  *   3. payments.card(), then card.attach(element)
  *   4. on submit, card.tokenize(): status "OK" gives `token`, anything else gives `errors`
  *
- * NOT YET TRIED AGAINST SQUARE: there were no Square keys when this was
- * written. Try it on the practice site in Square's test mode before go-live.
+ * Tried on the practice site in Square's test mode on December 9, 2026: the
+ * form loaded and a test card paid for an order. Not yet tried on real phones.
  */
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";

@@ -340,10 +340,10 @@ Services:
 
 Needs the owner (he enters keys himself, never in chat):
 
-- A Square developer application; its Sandbox access token and application
-  ID in Vercel as `SQUARE_ACCESS_TOKEN` and `SQUARE_APPLICATION_ID`
-  (`SQUARE_ENVIRONMENT` left unset). Until then the practice site takes the
-  pretend test card, which works without Square.
+- The Square Sandbox keys are in Vercel (`SQUARE_ACCESS_TOKEN`,
+  `SQUARE_APPLICATION_ID`, `SQUARE_ENVIRONMENT` unset), so the practice site
+  takes Square's test cards (4111 1111 1111 1111 with any CVV; CVV 911 is
+  declined), not the pretend card.
 - For go-live: a second Supabase project for live data, production Square
   keys, an email service (Resend) with a from-address on the restaurant's
   domain, the domain pointed at Vercel, a paid Vercel plan (the free one is
@@ -352,10 +352,12 @@ Needs the owner (he enters keys himself, never in chat):
 
 Not yet proven or built:
 
-- Every Square call (charge with tip, refund, itemised order, hours) is
-  written from Square's documentation and has never run against Square.
-  `SquareCardForm.tsx` has only run against a stand-in. Make one sandbox
-  payment, refund and hours change, and fix what differs, before trusting it.
+- Square was run in test mode on the practice site on December 9, 2026 and
+  worked without changes: the card form, a charge with a tip and itemised
+  order, a part refund, a cancel with the rest refunded, a declined card
+  (clear message, no order left behind), and opening hours sent to Square
+  and copied back. Not yet run against Square: looking up a payment after a
+  lost answer (`findPayment`), and anything with production keys.
 - Sending email for real, and trying the pages on real phones and tablets.
 - The new website design (see Decisions).
 - A declined card leaves an unpaid open order in Square's records.
