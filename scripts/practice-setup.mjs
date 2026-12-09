@@ -35,10 +35,10 @@ const people = [
 ].map((person) => ({ ...person, password: fixed ?? passcode() }));
 
 const quote = (value) => "'" + String(value).replace(/'/g, "''") + "'";
-const openSeason = JSON.stringify({ season: { closed: false, banner: "", headline: "", note: "" } });
 const statements = [
   "update practice_clock set enabled = true",
-  "update settings set data = data || " + quote(openSeason) + "::jsonb",
+  // Open the season, keeping whatever the closed-season texts say.
+  "update settings set data = data || jsonb_build_object('season', coalesce(data->'season', '{}'::jsonb) || '{\"closed\": false}'::jsonb)",
   ...people.map(
     (person) =>
       "insert into staff (name, username, role, is_kitchen, password_hash, must_change_password) values (" +
