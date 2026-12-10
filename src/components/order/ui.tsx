@@ -35,9 +35,13 @@ export function LinkButton({ look = "primary", className = "", ...props }: Compo
 /** A plain text link in the ordering pages. */
 export const linkClass = `rounded-sm text-navy underline underline-offset-4 hover:no-underline ${focusRing}`;
 
-/** The frame every ordering page sits in. */
+/**
+ * The frame every ordering page sits in. It is at least a screen tall, like
+ * `Loading`, so the footer starts below the screen and does not jump when
+ * the page fills in.
+ */
 export function OrderPage({ children, narrow = false }: { children: ReactNode; narrow?: boolean }) {
-  return <div className={`mx-auto w-full px-4 py-8 sm:px-6 sm:py-10 ${narrow ? "max-w-2xl" : "max-w-6xl"}`}>{children}</div>;
+  return <div className={`mx-auto min-h-[100svh] w-full px-4 py-8 sm:px-6 sm:py-10 ${narrow ? "max-w-2xl" : "max-w-6xl"}`}>{children}</div>;
 }
 
 export function PageTitle({ children, ...props }: ComponentProps<"h1">) {
@@ -267,7 +271,7 @@ export function Figure({ children }: { children: ReactNode }) {
 /** Shown while a page is finding out what it needs from the server. */
 export function Loading({ children = "Loading…" }: { children?: ReactNode }) {
   return (
-    <p className="flex min-h-[50vh] items-center justify-center text-xl italic text-charcoal/70" role="status">
+    <p className="flex min-h-[100svh] items-start justify-center pt-[25vh] text-xl italic text-charcoal/70" role="status">
       {children}
     </p>
   );

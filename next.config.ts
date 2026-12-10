@@ -11,6 +11,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // Photos go out in the smallest format the visitor's browser can show.
+  images: { formats: ["image/avif", "image/webp"] },
   partialPrefetching: true,
   turbopack: {
     rules: {

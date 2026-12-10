@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import MapFrame from "@/components/MapFrame";
 import { site } from "@/data/site";
 import { getSiteStatus } from "@/server/site-status";
 
@@ -59,10 +60,9 @@ export default async function Home() {
       <section className="mx-auto max-w-5xl px-6 py-16">
         <h2 className="text-center text-4xl font-bold">Find Us</h2>
         <div className="mt-8 grid overflow-hidden rounded-lg bg-white shadow-sm md:grid-cols-2">
-          <iframe
+          <MapFrame
             src={site.address.mapEmbedUrl}
             title="Map showing Mack's Pizza at 83rd and 3rd Avenue"
-            loading="lazy"
             className="h-72 w-full border-0 md:h-full md:min-h-96"
           />
           <div className="space-y-6 p-8">
