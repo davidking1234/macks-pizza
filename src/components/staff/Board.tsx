@@ -474,7 +474,7 @@ function OrderCard({
         {order.toGo && order.kind !== "pickup" && <span className="chip togo">TO GO</span>}
         {order.priceUnsure && <span className="chip check">CHECK PRICE</span>}
         {order.status === "done" && <span className="chip togo">DONE</span>}
-        <span className="more">Change</span>
+        <span className="more">Edit order</span>
       </button>
     </article>
   );

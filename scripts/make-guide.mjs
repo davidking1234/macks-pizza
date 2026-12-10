@@ -81,7 +81,7 @@ await mark(page, [
   [2, ".stats", "right"],
   [3, ".block-head", "left", 130],
   [4, "button.stamp.in", "left", 180],
-  [5, ".more", "right", 180, "Change"],
+  [5, ".more", "right", 180, "Edit order"],
   [6, ".entry input, .entry textarea", "corner"],
   [7, "button", "corner", 0, "Pause online orders"],
   [8, "select", "left"],
@@ -313,7 +313,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     <li>${dot(2)}<b>The count.</b> Pies waiting, pies in the oven, and pies out so far today.</li>
     <li>${dot(3)}<b>A five-minute block.</b> Its time, then how many pies it holds against the most it may take: &ldquo;20/20 pies&rdquo; is full. The <b>Online</b> tag shows that online customers can choose this time. Tap it to take that time away from them; tap again to give it back.</li>
     <li>${dot(4)}<b>IN and OUT.</b> Tap <b>IN</b> when a pie goes in the oven and <b>OUT</b> when it is done. Tap again to take a stamp back. Finished orders turn pale.</li>
-    <li>${dot(5)}<b>Change.</b> Opens the order: correct it, mark it paid, or cancel it. The line beside it shows the pickup number, the name or table, <b>OL</b> for an online order, and <b>PAID</b> or the amount still owed.</li>
+    <li>${dot(5)}<b>Edit order.</b> Opens the order: correct it, mark it paid, or cancel it. The line beside it shows the pickup number, the name or table, <b>OL</b> for an online order, and <b>PAID</b> or the amount still owed.</li>
     <li>${dot(6)}<b>Type a phone order.</b> Use the same shorthand as today, then the time and name, and tap <b class="key">Add</b>. For example <b>P 1/2 pep / P ws 650 Kelly</b> is two pies for Kelly at 6:50, and <b>Mp tc wd c3</b> is a well done Tram Car My Pie for table C3. It shows what it understood, with the price, before you add it.</li>
     <li>${dot(7)}<b>Pause online orders.</b> Stops online customers choosing any time for the rest of that day. Tap again to turn them back on. Beside it: <b class="key">Hide finished</b> clears done orders out of view, <b class="key">Side by side</b> changes the layout, and <b class="key">Sound</b> rings when an online order arrives.</li>
     <li>${dot(8)}<b>Who you are.</b> On the practice site you can switch between Admin, Manager and Employee here, to see exactly what each one can and cannot do.</li>
