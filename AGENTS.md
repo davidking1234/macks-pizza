@@ -344,6 +344,13 @@ Services:
   `DATABASE_URL`.
 - After a push, check `https://macks-pizza.vercel.app/api/health` reads
   `"database":"ok"`.
+- `node scripts/make-guide.mjs docs/try-it-guide.pdf`: remakes the guide the
+  family uses to try the practice site (pictures of the real screens with
+  plain directions). It needs the site running locally on port 3211
+  (`npm run build`, then `npx next start -p 3211`) and replaces the local
+  practice orders. Run it again after the look or the wording of the screens
+  changes. Starting passcodes are never written in the guide; the owner
+  hands those over himself.
 
 ## Still to do
 
