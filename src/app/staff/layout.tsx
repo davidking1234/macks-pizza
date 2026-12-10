@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import StaffGate from "@/components/staff/StaffGate";
 import "./staff.css";
 
 export const metadata: Metadata = {
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function StaffLayout({ children }: { children: React.ReactNode }) {
-  return <div className="staff">{children}</div>;
+  return (
+    <div className="staff">
+      <StaffGate>{children}</StaffGate>
+    </div>
+  );
 }

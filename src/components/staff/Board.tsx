@@ -6,7 +6,7 @@
  * every few seconds, so a stamp on one tablet shows up on the others.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, problemMessage } from "@/lib/api";
 import { blockOf, boardBlocks, boardCounts, orderFinished, type BoardDay, type BoardItem, type BoardOrder } from "@/lib/board";
 import type { PieStage } from "@/lib/order";
@@ -15,6 +15,7 @@ import { formatMoney } from "@/lib/pricing";
 import { parseOrder } from "@/lib/shorthand";
 import { addDays, formatClock, formatDay } from "@/lib/time";
 import OrderDrawer from "./OrderDrawer";
+import { keepSeen, lastSeen } from "./seen";
 import { StaffFrame, useStaff } from "./StaffGate";
 
 const POLL_MS = 3000;
@@ -41,35 +42,34 @@ function chime(context: AudioContext) {
   }
 }
 
+/**
+ * The chime, kept outside the screen itself: once someone has switched the
+ * sound on, it stays on while they look at other staff screens and come back.
+ */
+const speaker: { on: boolean; context: AudioContext | null } = { on: false, context: null };
+
 export default function Board() {
   const { reload } = useStaff();
-  const [day, setDay] = useState<BoardDay | null>(null);
+  // Coming back to the board shows today as it was a moment ago, while a fresh look is on its way.
+  const [day, setDay] = useState<BoardDay | null>(() => lastSeen<BoardDay>("board"));
   /** The day being looked at. Null follows today. */
   const [date, setDate] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
-  const [layout, setLayout] = useState<Layout>("list");
-  const [hideDone, setHideDone] = useState(false);
-  const [sound, setSound] = useState(false);
+  // Preferences are kept on the device: each tablet can have its own. The board is
+  // only ever drawn in the browser (the sign-in check comes first), so they can be read at once.
+  const [layout, setLayout] = useState<Layout>(() => (remembered("macks.board.layout", "list") === "columns" ? "columns" : "list"));
+  const [hideDone, setHideDone] = useState(() => remembered("macks.board.hideDone", "") === "1");
+  const [sound, setSound] = useState(() => speaker.on);
   const [openOrder, setOpenOrder] = useState<string | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
   const [entryProblem, setEntryProblem] = useState("");
 
-  const dayRef = useRef<BoardDay | null>(null);
+  const dayRef = useRef<BoardDay | null>(day);
   const known = useRef<Set<string> | null>(null);
-  const audio = useRef<AudioContext | null>(null);
-  const soundRef = useRef(false);
   const boardRef = useRef<HTMLDivElement>(null);
   const scrolled = useRef<string | null>(null);
-
-  useEffect(() => {
-    // Preferences are kept on the device: each tablet can have its own.
-    /* eslint-disable react-hooks/set-state-in-effect -- read once after mount, the server cannot know them */
-    setLayout(remembered("macks.board.layout", "list") === "columns" ? "columns" : "list");
-    setHideDone(remembered("macks.board.hideDone", "") === "1");
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, []);
 
   const load = useCallback(
     async (force = false) => {
@@ -100,7 +100,7 @@ export default function Board() {
           const arrived = data.orders.filter((order) => !known.current!.has(order.id) && order.source === "online" && order.status === "open");
           if (arrived.length > 0) {
             setFresh((before) => new Set([...before, ...arrived.map((order) => order.id)]));
-            if (soundRef.current && audio.current) chime(audio.current);
+            if (speaker.on && speaker.context) chime(speaker.context);
           }
         }
         known.current = ids;
@@ -132,6 +132,10 @@ export default function Board() {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (day && day.date === day.now.date) keepSeen("board", day);
+  }, [day]);
+
   const blocks = useMemo(() => (day ? boardBlocks(day, { hideDone }) : []), [day, hideDone]);
   const counts = useMemo(() => (day ? boardCounts(day) : { waiting: 0, inOven: 0, out: 0 }), [day]);
   const isToday = day ? day.date === day.now.date : true;
@@ -144,8 +148,16 @@ export default function Board() {
     target?.scrollIntoView({ block: "start", inline: "start" });
   }, []);
 
-  // Open each day at the current time, once.
-  useEffect(() => {
+  // A board that was hidden behind another staff screen has lost its place, so find it again on return.
+  useEffect(
+    () => () => {
+      scrolled.current = null;
+    },
+    [],
+  );
+
+  // Open each day at the current time, once. Done before the screen is drawn, so the board is never seen at the wrong time first.
+  useLayoutEffect(() => {
     if (day && scrolled.current !== `${day.date}-${layout}`) {
       scrolled.current = `${day.date}-${layout}`;
       jumpToNow();
@@ -166,12 +178,12 @@ export default function Board() {
   function toggleSound() {
     const next = !sound;
     setSound(next);
-    soundRef.current = next;
+    speaker.on = next;
     if (next) {
       // Browsers only allow sound after a tap, so the first chime plays here.
-      audio.current ??= new AudioContext();
-      void audio.current.resume();
-      chime(audio.current);
+      speaker.context ??= new AudioContext();
+      void speaker.context.resume();
+      chime(speaker.context);
     }
   }
 

@@ -1,15 +1,20 @@
 "use client";
 
 /**
- * Wraps every staff screen. It finds out who is signed in, shows the sign-in
- * form when nobody is, and gives the screens inside it the person's name and
- * role through `useStaff()`.
+ * Wraps all the staff screens, from the staff layout. It finds out who is
+ * signed in, shows the sign-in form when nobody is, and gives the screens
+ * inside it the person's name and role through `useStaff()`.
+ *
+ * It lives in the layout so it asks once, not on every screen: going from one
+ * screen to another must not blank the page while it asks again.
  */
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { api, problemMessage } from "@/lib/api";
+import { addDays } from "@/lib/time";
+import { forgetSeen, keepSeen, warmUp } from "./seen";
 
 export type Role = "employee" | "manager" | "admin";
 const rank: Record<Role, number> = { employee: 1, manager: 2, admin: 3 };
@@ -30,6 +35,7 @@ export interface StaffInfo {
 interface Me {
   user: { name: string; username: string; role: Role; realRole: Role; isKitchen: boolean; mustChangePassword: boolean } | null;
   practice: boolean;
+  now: { date: string; minutes: number; pretend: boolean };
 }
 
 const StaffContext = createContext<StaffInfo | null>(null);
@@ -40,19 +46,73 @@ export function useStaff(): StaffInfo {
   return staff;
 }
 
-export default function StaffGate({ children, need = "employee" }: { children: ReactNode; need?: Role }) {
+/** How long the answer to "who is signed in?" is trusted before a change of screen asks again, quietly. */
+const RECHECK_MS = 60_000;
+
+/** There is one gate on the page, so what it last asked and heard is kept here. */
+const asked = { at: 0, who: "" };
+
+function whoIs(me: Me | null): string {
+  return me?.user ? `${me.user.username}:${me.user.role}` : "";
+}
+
+function sameMe(a: Me | null, b: Me): boolean {
+  return a !== null && a.practice === b.practice && JSON.stringify(a.user) === JSON.stringify(b.user);
+}
+
+/** How long after the first screen is up the others are loaded behind it. */
+const WARM_UP_AFTER_MS = 1500;
+
+/** What each screen this person can open asks for first. The addresses must match the screens' own. */
+function firstLooks(me: Me): string[] {
+  if (!me.user || me.user.mustChangePassword) return [];
+  const today = me.now.date;
+  const paths = [`/api/staff/orders?date=${today}`, "/api/staff/settings", "/api/staff/emails"];
+  if (me.user.role === "admin") paths.push(`/api/staff/reports?from=${addDays(today, -6)}&to=${today}`, "/api/staff/tables", "/api/staff/logins");
+  if (me.practice) paths.push("/api/practice");
+  return paths;
+}
+
+export default function StaffGate({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [problem, setProblem] = useState("");
+  const pathname = usePathname();
 
   const reload = useCallback(() => {
+    asked.at = Date.now();
     api<Me>("/api/staff/me")
       .then((data) => {
-        setMe(data);
+        // What the screens remembered belongs to one person in one role.
+        const who = whoIs(data);
+        if (who !== asked.who) forgetSeen();
+        asked.who = who;
+        keepSeen("now", data.now);
+        // Keep the same object when nothing changed, so the screens are not drawn again for nothing.
+        setMe((before) => (sameMe(before, data) ? before : data));
         setProblem("");
       })
       .catch((error) => setProblem(problemMessage(error)));
   }, []);
   useEffect(reload, [reload]);
+
+  // A role taken away, or a sign-in ended elsewhere, is noticed on the next change of screen.
+  useEffect(() => {
+    if (Date.now() - asked.at > RECHECK_MS) reload();
+  }, [pathname, reload]);
+
+  // Once the person's own screen is up, load the others behind it.
+  useEffect(() => {
+    if (!me?.user) return;
+    const timer = window.setTimeout(() => void warmUp(firstLooks(me)), WARM_UP_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [me]);
+
+  const user = me?.user ?? null;
+  const practice = me?.practice ?? false;
+  const staff = useMemo<StaffInfo | null>(
+    () => user && { ...user, practice, can: (role) => rank[user.role] >= rank[role], reload },
+    [user, practice, reload],
+  );
 
   if (problem && !me) {
     return (
@@ -67,32 +127,50 @@ export default function StaffGate({ children, need = "employee" }: { children: R
       </div>
     );
   }
-  if (!me) return <div className="signin muted">Loading…</div>;
-  if (!me.user) return <SignIn practice={me.practice} onDone={reload} />;
-  if (me.user.mustChangePassword) return <NewPassword name={me.user.name} onDone={reload} />;
+  if (!me) {
+    // The bar is drawn before the answer comes, so the page does not jump when it does.
+    return (
+      <>
+        <div className="bar">
+          <span className="brand">Mack&apos;s order board</span>
+        </div>
+        <div className="nav" aria-hidden="true">
+          <a>&nbsp;</a>
+        </div>
+        <div className="page muted">Loading…</div>
+      </>
+    );
+  }
+  if (!user || !staff) return <SignIn practice={me.practice} onDone={reload} />;
+  if (user.mustChangePassword) return <NewPassword name={user.name} onDone={reload} />;
 
-  const user = me.user;
-  const staff: StaffInfo = { ...user, practice: me.practice, can: (role) => rank[user.role] >= rank[role], reload };
+  // The key starts every screen afresh when the person or the role changes,
+  // including the screens Next keeps hidden to come back to.
   return (
     <StaffContext.Provider value={staff}>
-      {staff.can(need) ? (
-        children
-      ) : (
-        <StaffFrame>
-          <div className="page">
-            <div className="inner card">
-              <h2>{need === "admin" ? "Admins only" : "Managers and admins only"}</h2>
-              <p className="help">
-                You are signed in as {user.name} ({roleNames[user.role].toLowerCase()}). Ask an admin if you need this screen.
-              </p>
-              <Link className="btn" href="/staff">
-                Back to the board
-              </Link>
-            </div>
-          </div>
-        </StaffFrame>
-      )}
+      <Fragment key={whoIs(me)}>{children}</Fragment>
     </StaffContext.Provider>
+  );
+}
+
+/** Shows a screen only to people whose role is at least `role`. Everyone else is told who to ask. */
+export function Needs({ role, children }: { role: Role; children: ReactNode }) {
+  const staff = useStaff();
+  if (staff.can(role)) return children;
+  return (
+    <StaffFrame>
+      <div className="page">
+        <div className="inner card">
+          <h2>{role === "admin" ? "Admins only" : "Managers and admins only"}</h2>
+          <p className="help">
+            You are signed in as {staff.name} ({roleNames[staff.role].toLowerCase()}). Ask an admin if you need this screen.
+          </p>
+          <Link className="btn" href="/staff">
+            Back to the board
+          </Link>
+        </div>
+      </div>
+    </StaffFrame>
   );
 }
 

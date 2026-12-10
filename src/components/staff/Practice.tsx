@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { formatClock, formatDay, parseClock, toClockInput } from "@/lib/time";
+import { forgetSeen, keepSeen, lastSeen } from "./seen";
 import { Switch } from "./settings-parts";
 import { Confirm, explain } from "./shared";
 import { StaffFrame, useStaff } from "./StaffGate";
@@ -34,7 +35,7 @@ const POLL_MS = 4000;
 
 export default function Practice() {
   const { practice, reload, realRole } = useStaff();
-  const [state, setState] = useState<PracticeState | null>(null);
+  const [state, setState] = useState<PracticeState | null>(() => lastSeen<PracticeState>("/api/practice"));
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmWipe, setConfirmWipe] = useState(false);
@@ -56,6 +57,11 @@ export default function Practice() {
     }
   }, [reload]);
 
+  // Coming back to this screen shows it as it was, while a fresh look is on its way.
+  useEffect(() => {
+    if (state) keepSeen("/api/practice", state);
+  }, [state]);
+
   useEffect(() => {
     if (!practice) return;
     const first = window.setTimeout(() => void look(), 0);
@@ -73,7 +79,10 @@ export default function Practice() {
     setProblem("");
     setNote("");
     try {
-      setState(await api<PracticeState>("/api/practice", body));
+      const next = await api<PracticeState>("/api/practice", body);
+      // A new night, a wipe or a moved clock changes what every other screen last saw.
+      forgetSeen();
+      setState(next);
       setNote(done);
     } catch (error) {
       setProblem(explain(error, reload));

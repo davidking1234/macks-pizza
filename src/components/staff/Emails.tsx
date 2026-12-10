@@ -2,9 +2,9 @@
 
 /** The emails the site has written to customers, newest first. */
 
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
-import { explain, formatStamp } from "./shared";
+import { useState } from "react";
+import { useLoaded } from "./loaded";
+import { formatStamp } from "./shared";
 import { StaffFrame, useStaff } from "./StaffGate";
 
 interface Email {
@@ -19,28 +19,12 @@ interface Email {
 }
 
 export default function Emails() {
-  const { practice, reload } = useStaff();
-  const [emails, setEmails] = useState<Email[] | null>(null);
+  const { practice } = useStaff();
+  const { data, problem, again } = useLoaded<{ emails: Email[]; sending?: boolean }>("/api/staff/emails");
+  const emails = data?.emails ?? null;
   /** False until the email service is connected: emails are only kept here. */
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState("");
+  const sending = Boolean(data?.sending);
   const [open, setOpen] = useState<string | null>(null);
-  const [asked, setAsked] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    api<{ emails: Email[]; sending?: boolean }>("/api/staff/emails")
-      .then((data) => {
-        if (!alive) return;
-        setEmails(data.emails);
-        setSending(Boolean(data.sending));
-        setProblem("");
-      })
-      .catch((error) => alive && setProblem(explain(error, reload)));
-    return () => {
-      alive = false;
-    };
-  }, [asked, reload]);
 
   return (
     <StaffFrame>
@@ -57,7 +41,7 @@ export default function Emails() {
           <div className="card">
             <div className="actions" style={{ justifyContent: "space-between" }}>
               <h2>Emails to customers</h2>
-              <button type="button" className="btn" onClick={() => setAsked((count) => count + 1)}>
+              <button type="button" className="btn" onClick={again}>
                 Check for new emails
               </button>
             </div>

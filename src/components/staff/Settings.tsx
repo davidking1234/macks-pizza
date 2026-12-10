@@ -6,59 +6,75 @@
  * the person may not change is shown locked.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { drinks, salads, sizes, slices, specialtyPies, toppings } from "@/data/menu";
 import { api, problemMessage } from "@/lib/api";
 import type { Settings as SettingsData } from "@/lib/settings";
 import { OnlineRulesSection, OrderingSwitchesSection, SeasonSection } from "./SettingsAdmin";
 import { HoursSection, LeadTimesSection, PiesPerBlockSection, SpecialDaysSection } from "./SettingsHours";
 import type { SectionProps } from "./settings-parts";
+import { keepSeen, lastSeen } from "./seen";
 import { explain } from "./shared";
 import { StaffFrame, useStaff } from "./StaffGate";
 
 interface Loaded {
   settings: SettingsData;
   canChange: string[];
-  /** The role the answer was for, to notice when the role switcher is used. */
-  role: string;
 }
 
+const ADDRESS = "/api/staff/settings";
+
 export default function Settings() {
-  const { role, reload, can } = useStaff();
-  const [data, setData] = useState<Loaded | null>(null);
+  const { reload, can } = useStaff();
+  // Coming back to this screen shows the settings as they were last seen, at once.
+  const [data, setData] = useState<Loaded | null>(() => lastSeen<Loaded>(ADDRESS));
+  /**
+   * Each section keeps what is being typed. When a fresh look finds that
+   * someone else changed the settings, this number goes up and the sections
+   * start again from the new settings.
+   */
+  const [round, setRound] = useState(0);
   const [problem, setProblem] = useState("");
+  const shown = useRef(data);
+
+  const keep = useCallback((next: Loaded) => {
+    shown.current = keepSeen(ADDRESS, next);
+    setData(next);
+  }, []);
 
   useEffect(() => {
     let alive = true;
-    api<{ settings: SettingsData; canChange: string[] }>("/api/staff/settings")
+    api<Loaded>(ADDRESS)
       .then((answer) => {
         if (!alive) return;
-        setData({ ...answer, role });
+        const changed = shown.current !== null && JSON.stringify(shown.current) !== JSON.stringify(answer);
+        keep(answer);
+        if (changed) setRound((count) => count + 1);
         setProblem("");
       })
       .catch((error) => alive && setProblem(explain(error, reload)));
     return () => {
       alive = false;
     };
-  }, [role, reload]);
+  }, [keep, reload]);
 
   const save = useCallback(
     async (changes: Partial<SettingsData>) => {
       try {
-        const answer = await api<{ settings: SettingsData }>("/api/staff/settings", changes);
-        setData((before) => before && { ...before, settings: answer.settings });
+        const answer = await api<{ settings: SettingsData }>(ADDRESS, changes);
+        if (shown.current) keep({ ...shown.current, settings: answer.settings });
         return answer.settings;
       } catch (error) {
         throw new Error(explain(error, reload));
       }
     },
-    [reload],
+    [keep, reload],
   );
 
   /** Settings changed from outside a section's own Save, such as copying Square's hours. */
-  const replace = useCallback((settings: SettingsData) => setData((before) => before && { ...before, settings }), []);
+  const replace = useCallback((settings: SettingsData) => shown.current && keep({ ...shown.current, settings }), [keep]);
 
-  const ready = data && data.role === role ? data : null;
+  const ready = data;
   const allowed = (key: keyof SettingsData) => Boolean(ready?.canChange.includes(key));
   const props = (key: keyof SettingsData): SectionProps => ({ settings: ready!.settings, allowed: allowed(key), save });
   const showAdmin = can("manager");
@@ -74,7 +90,7 @@ export default function Settings() {
           )}
           {!ready && !problem && <p className="muted">Loading the settings…</p>}
           {ready && (
-            <>
+            <Fragment key={round}>
               <nav className="jump" aria-label="On this screen">
                 <a href="#sold-out">Sold out</a>
                 <a href="#pies">Pies per block</a>
@@ -102,7 +118,7 @@ export default function Settings() {
                   <OnlineRulesSection {...props("preorderDays")} />
                 </>
               )}
-            </>
+            </Fragment>
           )}
         </div>
       </div>

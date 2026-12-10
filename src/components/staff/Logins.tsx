@@ -3,8 +3,9 @@
 /** Who can sign in to the staff screens. Admins add people, change roles and hand out new passcodes. */
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
+import { useLoaded } from "./loaded";
 import { Confirm, explain } from "./shared";
 import { StaffFrame, useStaff, type Role } from "./StaffGate";
 
@@ -41,8 +42,11 @@ interface Handout {
 
 export default function Logins() {
   const { reload, username: myUsername } = useStaff();
-  const [logins, setLogins] = useState<Login[] | null>(null);
-  const [problem, setProblem] = useState("");
+  const loaded = useLoaded<{ staff: Login[] }>("/api/staff/logins");
+  const logins = loaded.data?.staff ?? null;
+  const setLogins = (staff: Login[]) => loaded.set({ staff });
+  const [changeProblem, setProblem] = useState("");
+  const problem = changeProblem || loaded.problem;
   const [handout, setHandout] = useState<Handout | null>(null);
   const [busy, setBusy] = useState(false);
   /** The row being asked "are you sure?", and about what. */
@@ -53,16 +57,6 @@ export default function Logins() {
   const [role, setRole] = useState<Role>("employee");
   const [isKitchen, setIsKitchen] = useState(false);
   const [addProblem, setAddProblem] = useState("");
-
-  useEffect(() => {
-    let alive = true;
-    api<Answer>("/api/staff/logins")
-      .then((data) => alive && setLogins(data.staff))
-      .catch((error) => alive && setProblem(explain(error, reload)));
-    return () => {
-      alive = false;
-    };
-  }, [reload]);
 
   async function add(event: FormEvent) {
     event.preventDefault();

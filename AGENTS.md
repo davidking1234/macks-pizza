@@ -238,10 +238,28 @@ Services:
 - Sign-in is our own: scrypt password hashes, random session tokens stored
   only as SHA-256, httpOnly cookies (`macks_staff`, `macks_customer`).
   `requireStaff("manager")` in a route checks the role.
-- Staff screens live under `/staff`, wrapped in `StaffGate` (sign-in and
-  role) and `StaffFrame` (top bar and links), styled by
-  `src/app/staff/staff.css`: plain and dense on purpose, not the public
-  site's look. The public pages are in `src/app/(site)/`.
+- Staff screens live under `/staff`, styled by `src/app/staff/staff.css`:
+  plain and dense on purpose, not the public site's look. The public pages
+  are in `src/app/(site)/`.
+- Going from one staff screen to another must never blank the page (the
+  owner asked for this; `e2e/admin.spec.ts` tests it). So:
+  - `StaffGate` (who is signed in, their role) is in
+    `src/app/staff/layout.tsx`, once for all screens. Do not put it back in
+    the pages. A screen for admins only wraps itself in `<Needs role="admin">`.
+    Each screen draws `StaffFrame` (top bar and links) itself.
+  - A screen opens with the last answer it had and loads a fresh one behind
+    it: `useLoaded(address)` in `src/components/staff/loaded.ts`, or
+    `lastSeen`/`keepSeen` in `seen.ts` for the screens that poll. The gate
+    also loads the other screens' first answers shortly after sign-in
+    (`firstLooks`; its addresses must match the screens' own exactly).
+  - That memory is forgotten when the person or role changes and after any
+    practice-night action. A change of person or role also starts every
+    screen afresh (the `key` in `StaffGate`).
+  - Next keeps the last few screens in the page, hidden (`display: none`),
+    to come back to. Their effects stop while hidden and run again on
+    return, and a hidden scroll area loses its place. `document.querySelector`
+    and `getByLabel` can match hidden screens: in tests use `getByRole`, or
+    check `getClientRects().length > 0`.
 - Money is whole cents including tax. A day is `"2027-07-09"`, a time of day
   is minutes since midnight at the restaurant (`src/lib/time.ts`). Ask
   `now(sql)` in `src/server/clock.ts` for the time, never `new Date()`, so

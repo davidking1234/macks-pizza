@@ -54,6 +54,43 @@ test("a boss starts a busy Friday from the practice screen", async ({ page }) =>
   await call(page.request, "/api/practice", { action: "clock", running: false });
 });
 
+test("going from one staff screen to another never blanks the page", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/staff");
+  await expect(page.locator(".order").first()).toBeVisible();
+  // Count every moment at which the row of screen links is not on show.
+  await page.evaluate(() => {
+    const seen = window as unknown as { blanks: number };
+    seen.blanks = 0;
+    new MutationObserver(() => {
+      const shown = [...document.querySelectorAll(".staff .nav")].some((nav) => nav.getClientRects().length > 0);
+      if (!shown) seen.blanks += 1;
+    }).observe(document.body, { childList: true, subtree: true, attributes: true });
+  });
+  let asked = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/staff/me") asked += 1;
+  });
+  const nav = page.getByRole("navigation", { name: "Staff screens" });
+  for (const name of ["Orders", "Settings", "Emails", "Reports", "Table codes", "Logins", "Practice night", "My password", "Orders"]) {
+    await nav.getByRole("link", { name, exact: true }).click();
+    await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+  }
+  // Coming back to the board finds the current time again.
+  await nav.getByRole("link", { name: "Order board", exact: true }).click();
+  await expect(page.locator(".block.is-now")).toBeInViewport();
+  await nav.getByRole("link", { name: "Orders", exact: true }).click();
+  await expect(nav.getByRole("link", { name: "Orders", exact: true })).toHaveAttribute("aria-current", "page");
+  // Orders was seen a moment ago, so its list is there at once.
+  await expect(page.locator(".orders-table")).toBeVisible({ timeout: 100 });
+  // And the board, kept behind it, is still at the current time.
+  await nav.getByRole("link", { name: "Order board", exact: true }).click();
+  await expect(page.locator(".block.is-now")).toBeInViewport();
+  expect(await page.evaluate(() => (window as unknown as { blanks: number }).blanks)).toBe(0);
+  // Who is signed in is not asked again on every screen (Orders and Reports ask the time).
+  expect(asked).toBeLessThanOrEqual(5);
+});
+
 test("marking a topping sold out takes it off online ordering at once", async ({ page, browser }) => {
   await signIn(page);
   await page.goto("/staff/settings");

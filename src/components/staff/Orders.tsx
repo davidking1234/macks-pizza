@@ -6,11 +6,12 @@
  * the board. Admins can also refund a card payment and see who did what.
  */
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import type { BoardOrder } from "@/lib/board";
 import { formatMoney } from "@/lib/pricing";
 import { addDays, formatClock, formatDay, formatDayShort } from "@/lib/time";
+import { useLoaded } from "./loaded";
 import OrderDrawer, { type OrderDetail } from "./OrderDrawer";
 import { Confirm, explain, formatStamp, useRestaurantNow } from "./shared";
 import { StaffFrame, useStaff } from "./StaffGate";
@@ -43,39 +44,20 @@ function statusWords(order: HistoryOrder): string {
 }
 
 export default function Orders() {
-  const { can, reload } = useStaff();
+  const { can } = useStaff();
   const now = useRestaurantNow();
   /** The day being looked at. Null follows today. */
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   /** The search being shown. Empty shows the day. */
   const [search, setSearch] = useState("");
-  const [orders, setOrders] = useState<HistoryOrder[] | null>(null);
-  const [shown, setShown] = useState("");
-  const [problem, setProblem] = useState("");
   const [openOrder, setOpenOrder] = useState<string | null>(null);
 
   const date = picked ?? now?.date ?? null;
   const wanted = search ? `q=${encodeURIComponent(search)}` : date ? `date=${date}` : "";
 
-  const load = useCallback(async () => {
-    if (!wanted) return;
-    try {
-      const data = await api<{ orders: HistoryOrder[] }>(`/api/staff/orders?${wanted}`);
-      setOrders(data.orders);
-      setShown(wanted);
-      setProblem("");
-    } catch (error) {
-      setProblem(explain(error, reload));
-    }
-  }, [wanted, reload]);
-
-  useEffect(() => {
-    const first = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(first);
-  }, [load]);
-
-  const loading = wanted !== "" && shown !== wanted && !problem;
+  const { data, stale: loading, problem, again: load } = useLoaded<{ orders: HistoryOrder[] }>(wanted && `/api/staff/orders?${wanted}`);
+  const orders = data?.orders ?? null;
   const list = useMemo(() => {
     if (!orders) return [];
     // A day reads like the board, earliest first. A search stays newest first.
@@ -236,7 +218,7 @@ export default function Orders() {
         <OrderDrawer
           orderId={openOrder}
           onClose={() => setOpenOrder(null)}
-          onChanged={() => void load()}
+          onChanged={load}
           footer={
             can("manager")
               ? (order, update) => (
@@ -244,7 +226,7 @@ export default function Orders() {
                     order={order}
                     onRefunded={(next) => {
                       update(next);
-                      void load();
+                      load();
                     }}
                   />
                 )

@@ -4,9 +4,10 @@
 
 import Link from "next/link";
 import { create as createCode } from "qrcode";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { api, problemMessage } from "@/lib/api";
 import type { Settings } from "@/lib/settings";
+import { useLoaded } from "./loaded";
 import { StaffFrame } from "./StaffGate";
 
 const groups: { letter: string; name: (seat: number) => string }[] = [
@@ -66,31 +67,20 @@ export default function TableCodes() {
     () => window.location.origin,
     () => "",
   );
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const settings = useLoaded<{ settings: Settings }>("/api/staff/settings").data?.settings ?? null;
   // Each code carries a key, so only someone who scanned it can order for that table.
-  const [keys, setKeys] = useState<Record<string, string> | null>(null);
-  const [problem, setProblem] = useState("");
+  const codes = useLoaded<{ keys: Record<string, string> }>("/api/staff/tables");
+  const keys = codes.data?.keys ?? null;
+  const [renewProblem, setProblem] = useState("");
+  const problem = renewProblem || codes.problem;
   const [renewing, setRenewing] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    api<{ settings: Settings }>("/api/staff/settings")
-      .then((data) => alive && setSettings(data.settings))
-      .catch(() => {});
-    api<{ keys: Record<string, string> }>("/api/staff/tables")
-      .then((data) => alive && setKeys(data.keys))
-      .catch((error) => alive && setProblem(problemMessage(error)));
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   async function renew() {
     if (!window.confirm("Make new codes? Every code already printed stops working, so all of them must be printed and put out again.")) return;
     setRenewing(true);
     setProblem("");
     try {
-      setKeys((await api<{ keys: Record<string, string> }>("/api/staff/tables", { action: "renew" })).keys);
+      codes.set(await api<{ keys: Record<string, string> }>("/api/staff/tables", { action: "renew" }));
     } catch (error) {
       setProblem(problemMessage(error));
     } finally {

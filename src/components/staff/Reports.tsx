@@ -2,12 +2,12 @@
 
 /** Sales for a range of days: totals, each day, the rush by hour and the favourite items. */
 
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useState } from "react";
 import { formatMoney } from "@/lib/pricing";
 import { addDays, formatClock, formatDayShort, isDay } from "@/lib/time";
-import { explain, useRestaurantNow } from "./shared";
-import { StaffFrame, useStaff } from "./StaffGate";
+import { useLoaded } from "./loaded";
+import { useRestaurantNow } from "./shared";
+import { StaffFrame } from "./StaffGate";
 
 interface DaySales {
   date: string;
@@ -37,13 +37,10 @@ function share(part: number, whole: number): string {
 }
 
 export default function Reports() {
-  const { reload } = useStaff();
   const now = useRestaurantNow();
   const [pick, setPick] = useState<Pick>("week");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
-  const [report, setReport] = useState<Report | null>(null);
-  const [problem, setProblem] = useState("");
 
   const today = now?.date;
   let from: string | undefined;
@@ -60,20 +57,7 @@ export default function Reports() {
   const backwards = Boolean(from && to && from > to);
   const wanted = from && to && isDay(from) && isDay(to) && !backwards ? `from=${from}&to=${to}` : "";
 
-  useEffect(() => {
-    if (!wanted) return;
-    let alive = true;
-    api<Report>(`/api/staff/reports?${wanted}`)
-      .then((data) => {
-        if (!alive) return;
-        setReport(data);
-        setProblem("");
-      })
-      .catch((error) => alive && setProblem(explain(error, reload)));
-    return () => {
-      alive = false;
-    };
-  }, [wanted, reload]);
+  const { data: report, problem } = useLoaded<Report>(wanted && `/api/staff/reports?${wanted}`);
 
   const fresh = report && wanted === `from=${report.from}&to=${report.to}` ? report : null;
   const totals = report?.totals;

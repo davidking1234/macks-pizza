@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, problemMessage } from "@/lib/api";
 import { RESTAURANT_TIME_ZONE } from "@/lib/time";
+import { keepSeen, lastSeen } from "./seen";
 
 export interface RestaurantNow {
   date: string;
@@ -12,13 +13,16 @@ export interface RestaurantNow {
   pretend: boolean;
 }
 
-/** What day and time it is at the restaurant (the practice clock on the practice site). Null while loading. */
+/**
+ * What day and time it is at the restaurant (the practice clock on the practice site).
+ * Null while loading the first time; after that the last answer is used until the new one arrives.
+ */
 export function useRestaurantNow(): RestaurantNow | null {
-  const [now, setNow] = useState<RestaurantNow | null>(null);
+  const [now, setNow] = useState<RestaurantNow | null>(() => lastSeen<RestaurantNow>("now"));
   useEffect(() => {
     let alive = true;
     api<{ now: RestaurantNow }>("/api/staff/me")
-      .then((data) => alive && setNow(data.now))
+      .then((data) => alive && setNow(keepSeen("now", data.now)))
       .catch(() => {});
     return () => {
       alive = false;
