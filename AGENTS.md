@@ -209,9 +209,12 @@ Services:
   Supabase's public web API can read nothing. Schema changes are new files in
   `db/migrations/`, applied by `npm run db:migrate`. A new table must turn
   row level security on in the same file.
-- The two typefaces are files in `src/app/fonts/`, loaded with
+- The two typefaces, Merriweather for headings and Source Serif 4 for
+  everything else, are files in `src/app/fonts/`, loaded with
   `next/font/local`, so a build needs nothing from the internet. Do not go
-  back to `next/font/google`: it fails where the network is restricted.
+  back to `next/font/google`: it fails where the network is restricted. The owner chose Source Serif 4 on
+  December 10, 2026: the earlier body face (IM Fell DW Pica, from the
+  DineEngine site) was hard to read.
 - `src/lib/` is plain logic that runs in the browser and on the server.
   `src/server/` is server only: `orders.ts` (placing, changing, cancelling),
   `auth.ts` (sign-in), `payments.ts`, `emails.ts`, `settings.ts`, `clock.ts`,

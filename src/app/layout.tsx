@@ -3,7 +3,8 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 // The typefaces are files in this repository (`src/app/fonts/`, both under the
-// SIL Open Font License), so building the site needs nothing from the internet.
+// SIL Open Font License): Merriweather for headings and Source Serif 4 for
+// everything else, so building the site needs nothing from the internet.
 const heading = localFont({
   variable: "--font-merriweather",
   src: [
@@ -14,10 +15,11 @@ const heading = localFont({
 });
 
 const body = localFont({
-  variable: "--font-fell",
+  variable: "--font-body",
   src: [
-    { path: "./fonts/im-fell-dw-pica-latin-400-normal.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/im-fell-dw-pica-latin-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "./fonts/source-serif-4-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/source-serif-4-latin-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "./fonts/source-serif-4-latin-700-normal.woff2", weight: "700", style: "normal" },
   ],
   adjustFontFallback: "Times New Roman",
 });

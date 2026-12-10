@@ -18,14 +18,14 @@
   --color-charcoal: var(--charcoal);
   --color-danger: var(--danger);
   --color-success: var(--success);
-  --font-sans: var(--font-fell), Georgia, serif;
+  --font-sans: var(--font-body), Georgia, serif;
   --font-heading: var(--font-merriweather), Georgia, serif;
 }
 
 body {
   background: var(--cream);
   color: var(--charcoal);
-  font-family: var(--font-fell), Georgia, serif;
+  font-family: var(--font-body), Georgia, serif;
   font-size: 1.125rem;
   line-height: 1.6;
 }

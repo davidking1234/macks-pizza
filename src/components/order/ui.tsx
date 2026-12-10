@@ -95,7 +95,7 @@ export function Money({ cents, className = "" }: { cents: number; className?: st
   return <span className={`font-heading tabular-nums ${className}`}>{formatMoney(cents)}</span>;
 }
 
-/** Typed text uses the heading type: its digits are easier to read than the body type's. */
+/** Typed text uses the heading type, like the prices, so numbers look the same everywhere. */
 const inputClass = `block min-h-12 w-full rounded-md border border-charcoal/40 bg-white px-3 py-2 font-heading text-base text-charcoal placeholder:text-charcoal/40 ${focusRing}`;
 
 interface FieldProps extends Omit<ComponentProps<"input">, "onChange"> {
