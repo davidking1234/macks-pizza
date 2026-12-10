@@ -180,7 +180,7 @@ export default function OrderStatus() {
             <p className="mt-3 text-xl">
               {formatDay(order.date)} at {formatClock(order.time)}
             </p>
-            {!cancelled && <p className="mt-3 text-xl font-bold">Give this number when you collect, not just your name.</p>}
+            {!cancelled && <p className="mt-3 text-xl font-bold">Give this number and your name when you collect.</p>}
           </>
         ) : order.kind === "dineIn" ? (
           <>

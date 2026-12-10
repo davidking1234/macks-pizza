@@ -56,7 +56,7 @@ export default function Terms() {
       <LegalSection number={3} title="Your pickup number">
         <p>
           When you order for pickup you are given a time to the minute, such as 6:32. That time is your pickup number. Please give the number
-          when you collect, not just your name. We make your pies to be ready at that time.
+          and your name when you collect. At busy times two orders may share a number. We make your pies to be ready at that time.
         </p>
       </LegalSection>
 

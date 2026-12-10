@@ -200,6 +200,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   b.key { background: #e8eef2; border: 1pt solid #9db0bd; border-radius: 3pt; padding: 0 4pt; white-space: nowrap; font-weight: bold; }
   img { max-width: 100%; display: block; border: 1pt solid #888; border-radius: 4pt; }
   img.wide { width: 100%; margin: 8pt 0; }
+  img.wide.pies { width: 74%; }
   .phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12pt; margin: 8pt 0; }
   figure { margin: 0; break-inside: avoid; }
   figcaption { font-size: 10.5pt; line-height: 1.35; margin-top: 4pt; }
@@ -328,6 +329,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     <li>Place an online order on your phone (page 3) and watch it appear, marked <b>OL</b> and <b>PAID</b>.</li>
     <li>On the Practice night screen, untick &ldquo;The kitchen stamps pies by itself&rdquo;, then stamp a few pies IN and OUT yourself.</li>
     <li>Type a phone order at the bottom in your usual shorthand. Try a hard one. Anything it does not recognise is kept as a note, and a price it is unsure of is flagged &ldquo;check price&rdquo;.</li>
+    <li>Type two phone orders for the same minute, such as <b>P 650 Kelly</b> and <b>P 650 Jones</b>. Both are tagged <b>SHARED, ASK NAME</b>, so whoever is at the counter asks for the name as well as the number.</li>
     <li>Tap the right arrow by the date to see tomorrow, then <b class="key">Jump to now</b>.</li>
     <li>Open the board on two devices at once and stamp a pie on one. It shows on the other within a few seconds.</li>
   </ul>
@@ -338,9 +340,13 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   <p>Tap <b class="key">Settings</b> on the staff side. Each part has its own <b>Save</b> button, and a change takes effect straight away.</p>
   ${img("settings-top", "The settings links", "wide")}
   <h3>Pies per block</h3>
-  <p>How many pies the kitchen takes in each five-minute block, set for each day of the week. To begin with: Monday to Thursday 10, Friday and Saturday 20, Sunday 15.</p>
-  ${img("settings-pies", "Pies per block for each day", "wide")}
-  <p><b>Try it:</b> change Friday's maximum from 20 to 15 and press <b class="key">Save</b>. Go back to the order board: Friday&rsquo;s blocks now fill up at 15 pies instead of 20, and online customers are offered fewer times. Put it back to 20 when you are done.</p>
+  <p>Two numbers for each day of the week.</p>
+  <ul>
+    <li><b>Most pies:</b> the most the kitchen takes in a five-minute block. To begin with: Monday to Thursday 10, Friday and Saturday 20, Sunday 15.</li>
+    <li><b>Share numbers until:</b> a block has only five pickup numbers, one for each minute (5:15 to 5:19). If five small orders take all five, later online orders share a number, so the block can still fill up, until it holds this many pies. To begin with: Monday to Thursday 8, Friday and Saturday 15, Sunday 11. Two customers with the same number are told apart by name, and the board tags both orders.</li>
+  </ul>
+  ${img("settings-pies", "Pies per block for each day", "wide pies")}
+  <p><b>Try it:</b> change Friday's <b>Most pies</b> from 20 to 15 and press <b class="key">Save</b>. Go back to the order board: Friday&rsquo;s blocks now fill up at 15 pies instead of 20, and online customers are offered fewer times. Put it back to 20 when you are done.</p>
 </section>
 
 <section>
@@ -376,6 +382,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   <ul class="check">
     <li>Does the order board read the way the Google Doc does? Is anything the kitchen relies on missing?</li>
     <li>Are the pies per block right for each day: Monday to Thursday 10, Friday and Saturday 20, Sunday 15?</li>
+    <li>Pickup numbers are shared until a block holds 15 pies on Friday and Saturday, 11 on Sunday and 8 Monday to Thursday. Are those right?</li>
     <li>Is a 10 minute lead time right for pickup, and for tables?</li>
     <li>Are the online rules right: order up to 7 days ahead, at most 10 pies, cancel up to 2 hours before pickup?</li>
     <li>Are the tip choices right (10%, 15%, 20%, or the customer's own amount, nothing chosen for them)?</li>

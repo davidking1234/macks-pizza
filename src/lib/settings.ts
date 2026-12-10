@@ -246,9 +246,9 @@ export function checkSettings(changes: Record<string, unknown>): Partial<Setting
       case "piesPerBlock": {
         if (!Array.isArray(value) || value.length !== 7) throw new SettingsProblem("Pies per block needs all seven days.");
         result.piesPerBlock = value.map((entry: Partial<BlockLimits>, index) => {
-          const max = whole(entry?.max, `${dayNames[index]} maximum`, 1, 60);
-          const min = whole(entry?.min, `${dayNames[index]} minimum`, 0, 60);
-          if (min > max) throw new SettingsProblem(`${dayNames[index]}: the minimum cannot be more than the maximum.`);
+          const max = whole(entry?.max, `${dayNames[index]} most pies`, 1, 60);
+          const min = whole(entry?.min, `${dayNames[index]} share numbers until`, 0, 60);
+          if (min > max) throw new SettingsProblem(`${dayNames[index]}: "Share numbers until" cannot be more than the most pies.`);
           return { max, min };
         });
         break;

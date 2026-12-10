@@ -167,6 +167,15 @@ test("staff type a phone order in shorthand and it joins the board", async () =>
   await expect(order.locator(".chip.due")).toBeVisible();
 });
 
+test("two orders with the same pickup number are tagged so the counter asks for the name", async () => {
+  await expect(orderOnBoard("Zielinski").locator(".chip.shared")).toHaveCount(0);
+  await board.getByLabel("Type an order in shorthand").fill("P mush 715 Abbott");
+  await expect(board.locator(".preview")).toContainText("Abbott");
+  await board.getByRole("button", { name: "Add" }).click();
+  await expect(orderOnBoard("Abbott").locator(".chip.shared")).toHaveText("SHARED, ASK NAME");
+  await expect(orderOnBoard("Zielinski").locator(".chip.shared")).toBeVisible();
+});
+
 test("a second screen in the kitchen sees the same board without reloading", async () => {
   const second = await boss.newPage();
   await second.goto("/staff");

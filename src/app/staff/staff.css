@@ -101,6 +101,7 @@
 .staff .chip.table { background: var(--ink); color: #fff; font-size: 13px; }
 .staff .chip.togo { border: 1px solid var(--muted); color: var(--muted); }
 .staff .chip.check { background: var(--out); color: #fff; }
+.staff .chip.shared { background: var(--warn); color: #1b1300; }
 .staff .empty-day { padding: 40px 16px; text-align: center; color: var(--muted); }
 
 /* Typing an order */

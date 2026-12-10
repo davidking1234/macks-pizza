@@ -45,7 +45,7 @@ export function confirmationEmail(order: EmailOrder, cancelCutoffMinutes: number
   const money = [`Total: ${formatMoney(order.total)}${order.tip > 0 ? ` (includes ${formatMoney(order.tip)} tip)` : ""}`, "Paid by card. Prices include sales tax."];
   const where =
     order.kind === "pickup"
-      ? `Your pickup number is ${formatClock(order.time).replace(/ [AP]M$/, "")}.\n\nPlease give that number when you collect, not just your name. Your order will be ready at ${when}.`
+      ? `Your pickup number is ${formatClock(order.time).replace(/ [AP]M$/, "")}.\n\nPlease give that number and your name when you collect. Your order will be ready at ${when}.`
       : order.kind === "dineIn"
         ? `We are making your order now and will bring it to table ${order.table?.toUpperCase()}.`
         : `We are making your order now. It should be ready at the counter around ${formatClock(order.time)}.`;

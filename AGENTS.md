@@ -83,7 +83,12 @@ Timing rules (all numbers are staff settings):
   pickup order may not push a block past the maximum.
 - Each pickup order normally holds its own minute, so a block takes five
   orders. If those total fewer than the minimum (15), online orders share
-  minutes until the minimum is reached.
+  minutes until the minimum is reached. The owner confirmed this on
+  December 10, 2026: sharing a number is wanted so a block can fill up, and
+  the counter then asks for the name as well as the number. On screen the
+  two settings are called "Most pies" and "Share numbers until" (the word
+  "minimum" confused people), the board tags orders that share a number
+  "SHARED, ASK NAME", and customers are told to give their number and name.
 - Dine-in and walk-in orders ignore the maximum and are slotted 10 minutes
   from now, so people in the room are not kept waiting. (The requirements
   document says 5 minutes; the owner said 10. It is a setting.)

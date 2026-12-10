@@ -16,7 +16,7 @@ export function PiesPerBlockSection({ settings, allowed, save }: SectionProps) {
   const saver = useSaver();
   const dirty = JSON.stringify(draft) !== JSON.stringify(from(settings));
 
-  // Says which minimums were lowered along with a maximum, after a save.
+  // Says which sharing numbers were lowered along with a maximum, after a save.
   const [lowered, setLowered] = useState("");
 
   function set(day: number, key: "max" | "min", value: string) {
@@ -29,17 +29,17 @@ export function PiesPerBlockSection({ settings, allowed, save }: SectionProps) {
     void saver.run(async () => {
       const days: string[] = [];
       const piesPerBlock = draft.map((entry, day) => {
-        const max = wholeNumber(entry.max, `${dayNames[day]} maximum`);
-        let min = wholeNumber(entry.min, `${dayNames[day]} minimum`);
-        // Bringing a maximum down below the minimum brings the minimum down with it. Only a minimum typed above the maximum is refused.
+        const max = wholeNumber(entry.max, `${dayNames[day]} most pies`);
+        let min = wholeNumber(entry.min, `${dayNames[day]} share numbers until`);
+        // Bringing the most pies down below the sharing number brings that down with it. Only a sharing number typed above the most pies is refused.
         if (min > max && min === settings.piesPerBlock[day].min && max < settings.piesPerBlock[day].max) {
           min = max;
-          days.push(`${dayNames[day]}'s minimum is now ${max}`);
+          days.push(`${dayNames[day]} now shares numbers until ${max}`);
         }
         return { max, min };
       });
       setDraft(from(await save({ piesPerBlock })));
-      setLowered(days.length > 0 ? `${days.join(", ")} too, because a minimum cannot be more than the maximum.` : "");
+      setLowered(days.length > 0 ? `${days.join(", ")} too, because that cannot be more than the most pies.` : "");
     });
   }
 
@@ -52,8 +52,9 @@ export function PiesPerBlockSection({ settings, allowed, save }: SectionProps) {
       onSubmit={submit}
       help={
         <>
-          How many pies the kitchen takes in each five-minute block, for each day of the week. <b>Maximum:</b> no pickup order may push a block past this many
-          pies. <b>Minimum:</b> online orders share a minute until the block holds this many pies.
+          How many pies the kitchen takes in each five-minute block, for each day of the week. <b>Most pies:</b> no pickup order may push a block past this
+          many pies. <b>Share numbers until:</b> a block has five pickup numbers, one for each minute. When all five are taken, online orders share a number
+          until the block holds this many pies. The board tags those orders, so ask for the name as well as the number.
         </>
       }
     >
@@ -61,8 +62,8 @@ export function PiesPerBlockSection({ settings, allowed, save }: SectionProps) {
         <thead>
           <tr>
             <th>Day</th>
-            <th>Maximum</th>
-            <th>Minimum</th>
+            <th>Most pies</th>
+            <th>Share numbers until</th>
           </tr>
         </thead>
         <tbody>
@@ -73,7 +74,7 @@ export function PiesPerBlockSection({ settings, allowed, save }: SectionProps) {
                 <input
                   className="input small"
                   inputMode="numeric"
-                  aria-label={`${dayNames[day]} maximum`}
+                  aria-label={`${dayNames[day]} most pies`}
                   value={draft[day].max}
                   onChange={(event) => set(day, "max", event.target.value)}
                 />
@@ -82,7 +83,7 @@ export function PiesPerBlockSection({ settings, allowed, save }: SectionProps) {
                 <input
                   className="input small"
                   inputMode="numeric"
-                  aria-label={`${dayNames[day]} minimum`}
+                  aria-label={`${dayNames[day]} share numbers until`}
                   value={draft[day].min}
                   onChange={(event) => set(day, "min", event.target.value)}
                 />

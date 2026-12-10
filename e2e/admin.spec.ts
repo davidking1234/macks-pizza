@@ -71,23 +71,23 @@ test("marking a topping sold out takes it off online ordering at once", async ({
   await guest.close();
 });
 
-test("lowering a maximum below the minimum brings the minimum down with it", async ({ page }) => {
+test("lowering the most pies below the sharing number brings that down with it", async ({ page }) => {
   await signIn(page);
   await page.goto("/staff/settings");
   const pies = page.locator("#pies");
-  await pies.getByLabel("Friday maximum").fill("10");
+  await pies.getByLabel("Friday most pies").fill("10");
   await pies.getByRole("button", { name: "Save" }).click();
-  await expect(pies.getByText("Friday's minimum is now 10 too")).toBeVisible();
-  await expect(pies.getByLabel("Friday minimum")).toHaveValue("10");
+  await expect(pies.getByText("Friday now shares numbers until 10 too")).toBeVisible();
+  await expect(pies.getByLabel("Friday share numbers until")).toHaveValue("10");
 
-  // A minimum typed above the maximum is still refused.
-  await pies.getByLabel("Friday minimum").fill("12");
+  // A sharing number typed above the most pies is still refused.
+  await pies.getByLabel("Friday share numbers until").fill("12");
   await pies.getByRole("button", { name: "Save" }).click();
-  await expect(pies.getByRole("alert")).toContainText("the minimum cannot be more than the maximum");
+  await expect(pies.getByRole("alert")).toContainText("cannot be more than the most pies");
 
   // Put Friday back.
-  await pies.getByLabel("Friday maximum").fill("20");
-  await pies.getByLabel("Friday minimum").fill("15");
+  await pies.getByLabel("Friday most pies").fill("20");
+  await pies.getByLabel("Friday share numbers until").fill("15");
   await pies.getByRole("button", { name: "Save" }).click();
   await expect(pies.getByRole("status")).toContainText("Saved");
 });

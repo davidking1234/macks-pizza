@@ -323,6 +323,14 @@ export default function Board() {
             blocks.map((block) => {
               const closed = day.closedBlocks.includes(block.start);
               const inWindow = day.window !== null && block.start >= day.window.firstBlock && block.start <= day.window.lastBlock;
+              // Pickup numbers held by more than one order: the counter asks those customers for their name too.
+              const seen = new Set<number>();
+              const sharedNumbers = new Set<number>();
+              for (const order of block.orders) {
+                if (order.kind !== "pickup") continue;
+                if (seen.has(order.time)) sharedNumbers.add(order.time);
+                seen.add(order.time);
+              }
               const classes = ["block", block.start === nowBlock ? "is-now" : "", block.start > nowBlock ? "after-now" : "", block.orders.length === 0 ? "empty" : ""];
               return (
                 <section key={block.start} className={classes.filter(Boolean).join(" ")} aria-label={`${formatTime(block.start)} block`}>
@@ -345,7 +353,7 @@ export default function Board() {
                     )}
                   </div>
                   {block.orders.map((order) => (
-                    <OrderCard key={order.id} order={order} fresh={fresh.has(order.id)} onStamp={stamp} onOpen={() => setOpenOrder(order.id)} />
+                    <OrderCard key={order.id} order={order} shared={order.kind === "pickup" && sharedNumbers.has(order.time)} fresh={fresh.has(order.id)} onStamp={stamp} onOpen={() => setOpenOrder(order.id)} />
                   ))}
                 </section>
               );
@@ -406,11 +414,14 @@ export default function Board() {
 
 function OrderCard({
   order,
+  shared,
   fresh,
   onStamp,
   onOpen,
 }: {
   order: BoardOrder;
+  /** Another pickup order has the same pickup number. */
+  shared: boolean;
   fresh: boolean;
   onStamp: (item: BoardItem, stage: PieStage) => void;
   onOpen: () => void;
@@ -453,6 +464,11 @@ function OrderCard({
         <span className="when">{formatTime(order.time)}</span>
         {order.table && order.table !== "counter" && <span className="chip table">{order.table.toUpperCase()}</span>}
         {who && <span className="who">{who}</span>}
+        {shared && (
+          <span className="chip shared" title="Another order has this pickup number. Ask for the name as well.">
+            SHARED, ASK NAME
+          </span>
+        )}
         {order.source === "online" && <span className="chip ol">OL</span>}
         {order.paid ? <span className="chip paid">PAID</span> : <span className="chip due">{formatMoney(order.total)}</span>}
         {order.toGo && order.kind !== "pickup" && <span className="chip togo">TO GO</span>}
