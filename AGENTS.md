@@ -374,7 +374,13 @@ Needs the owner (he enters keys himself, never in chat):
   December 10, 2026. The public record does not show it: it lists Tucows as
   registrar and `ns1.verio.com` / `ns2.verio.com` as name servers. It
   renews May 12, 2027 and is in the owner's uncle's name. Whether the old
-  sign-in still works there is not yet confirmed.
+  sign-in works there (the owner signed in on December 10, 2026).
+  Public DNS that day: `www` is a CNAME to DineEngine, the bare domain
+  points at an old Verio/iPage host, and there is an MX record
+  (`mx.mackspizzaofstoneharbor.com`) with an SPF record, so mail at the
+  domain may be in use. Find out before changing name servers or moving
+  the domain. Going live needs only the `www` and bare-domain records
+  changed; moving the domain to another registrar is optional.
 
 Not yet proven or built:
 
