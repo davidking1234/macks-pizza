@@ -368,6 +368,13 @@ Needs the owner (he enters keys himself, never in chat):
   domain, the domain pointed at Vercel, a paid Vercel plan (the free one is
   for personal, non-commercial sites), a read of the terms and privacy
   pages, and the owner's sign-off before any real payment.
+- The domain `mackspizzaofstoneharbor.com` is managed at Network Solutions
+  (sign in at networksolutions.com/ipage). The account began at Verio, was
+  moved to iPage and then to Network Solutions; the owner found this on
+  December 10, 2026. The public record does not show it: it lists Tucows as
+  registrar and `ns1.verio.com` / `ns2.verio.com` as name servers. It
+  renews May 12, 2027 and is in the owner's uncle's name. Whether the old
+  sign-in still works there is not yet confirmed.
 
 Not yet proven or built:
 
