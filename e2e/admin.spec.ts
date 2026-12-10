@@ -71,6 +71,27 @@ test("marking a topping sold out takes it off online ordering at once", async ({
   await guest.close();
 });
 
+test("lowering a maximum below the minimum brings the minimum down with it", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/staff/settings");
+  const pies = page.locator("#pies");
+  await pies.getByLabel("Friday maximum").fill("10");
+  await pies.getByRole("button", { name: "Save" }).click();
+  await expect(pies.getByText("Friday's minimum is now 10 too")).toBeVisible();
+  await expect(pies.getByLabel("Friday minimum")).toHaveValue("10");
+
+  // A minimum typed above the maximum is still refused.
+  await pies.getByLabel("Friday minimum").fill("12");
+  await pies.getByRole("button", { name: "Save" }).click();
+  await expect(pies.getByRole("alert")).toContainText("the minimum cannot be more than the maximum");
+
+  // Put Friday back.
+  await pies.getByLabel("Friday maximum").fill("20");
+  await pies.getByLabel("Friday minimum").fill("15");
+  await pies.getByRole("button", { name: "Save" }).click();
+  await expect(pies.getByRole("status")).toContainText("Saved");
+});
+
 test("a new employee gets a passcode and must choose a password", async ({ page, browser }) => {
   await signIn(page);
   await page.goto("/staff/logins");

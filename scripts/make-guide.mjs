@@ -340,7 +340,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   <h3>Pies per block</h3>
   <p>How many pies the kitchen takes in each five-minute block, set for each day of the week. To begin with: Monday to Thursday 10, Friday and Saturday 20, Sunday 15.</p>
   ${img("settings-pies", "Pies per block for each day", "wide")}
-  <p><b>Try it:</b> change Friday's maximum from 20 to 10 and press <b class="key">Save</b>. Go back to the order board: Friday&rsquo;s blocks now fill up at 10 pies instead of 20, and online customers are offered fewer times. Put it back to 20 when you are done.</p>
+  <p><b>Try it:</b> change Friday's maximum from 20 to 15 and press <b class="key">Save</b>. Go back to the order board: Friday&rsquo;s blocks now fill up at 15 pies instead of 20, and online customers are offered fewer times. Put it back to 20 when you are done.</p>
 </section>
 
 <section>

@@ -16,18 +16,30 @@ export function PiesPerBlockSection({ settings, allowed, save }: SectionProps) {
   const saver = useSaver();
   const dirty = JSON.stringify(draft) !== JSON.stringify(from(settings));
 
+  // Says which minimums were lowered along with a maximum, after a save.
+  const [lowered, setLowered] = useState("");
+
   function set(day: number, key: "max" | "min", value: string) {
     saver.touch();
+    setLowered("");
     setDraft((before) => before.map((entry, index) => (index === day ? { ...entry, [key]: value } : entry)));
   }
 
   function submit() {
     void saver.run(async () => {
-      const piesPerBlock = draft.map((entry, day) => ({
-        max: wholeNumber(entry.max, `${dayNames[day]} maximum`),
-        min: wholeNumber(entry.min, `${dayNames[day]} minimum`),
-      }));
+      const days: string[] = [];
+      const piesPerBlock = draft.map((entry, day) => {
+        const max = wholeNumber(entry.max, `${dayNames[day]} maximum`);
+        let min = wholeNumber(entry.min, `${dayNames[day]} minimum`);
+        // Bringing a maximum down below the minimum brings the minimum down with it. Only a minimum typed above the maximum is refused.
+        if (min > max && min === settings.piesPerBlock[day].min && max < settings.piesPerBlock[day].max) {
+          min = max;
+          days.push(`${dayNames[day]}'s minimum is now ${max}`);
+        }
+        return { max, min };
+      });
       setDraft(from(await save({ piesPerBlock })));
+      setLowered(days.length > 0 ? `${days.join(", ")} too, because a minimum cannot be more than the maximum.` : "");
     });
   }
 
@@ -80,6 +92,11 @@ export function PiesPerBlockSection({ settings, allowed, save }: SectionProps) {
         </tbody>
       </table>
       <SaveRow saver={saver} dirty={dirty} allowed={allowed} />
+      {lowered && !dirty && (
+        <p className="help" role="status">
+          {lowered}
+        </p>
+      )}
     </Section>
   );
 }
