@@ -132,7 +132,7 @@ async function onTheDay(name: string): Promise<{ date: string; there: boolean }>
 export async function castsInUse(): Promise<Cast[]> {
   const day = await api<BoardLook>("/api/staff/board");
   const names = new Set(day.orders.map((order) => order.name));
-  return casts.filter((one) => names.has(one.phone) || names.has(one.online));
+  return casts.filter((one) => names.has(one.phone) || names.has(one.online) || names.has(one.guest));
 }
 
 /** A finished order the board is hiding cannot be pointed at: show finished orders again. */
@@ -236,6 +236,32 @@ export async function putBack(what: Left): Promise<void> {
 
 const danaRow = () => withText<HTMLButtonElement>(".orders-table .linklike", cast.online);
 
+/** The last card: what it says depends on whether the person did place an order. */
+function YourOrder() {
+  if (!yours) {
+    return (
+      <p>
+        When a customer orders on the website, the order arrives on the board by itself, marked <b>OL</b> for online and <b>PAID</b>. To try it
+        yourself any time, choose <b>Open the customer site</b> from the list at the top right.
+      </p>
+    );
+  }
+  if (yours === cast.guest) {
+    return (
+      <p>
+        The tour placed this one for you. It arrived by itself, marked <b>OL</b> for online and <b>PAID</b>, and the kitchen bakes it like any other.
+        To place one yourself any time, choose <b>Open the customer site</b> from the list at the top right.
+      </p>
+    );
+  }
+  return (
+    <p>
+      Your order arrived by itself, marked <b>OL</b> for online and <b>PAID</b>, in the block the website gave you. The kitchen bakes it like any other,
+      and you got the same confirmation a real customer would.
+    </p>
+  );
+}
+
 export const chapters: Chapter[] = [
   {
     id: "board",
@@ -317,7 +343,7 @@ export const chapters: Chapter[] = [
         body: (
           <>
             <p>
-              Someone called <Who /> wants a large pepperoni and a large with mushrooms on half, for 6:40. Type this in the box:
+              A customer named <Who /> calls and orders a large pepperoni and a large with mushrooms on half, for pickup at 6:40. Type this in the box:
             </p>
             <p>
               <PhoneOrder />
@@ -1126,7 +1152,10 @@ export const chapters: Chapter[] = [
                 security code <Key>111</Key>, and any five-digit ZIP code
               </li>
             </ul>
-            <p>Then come back to this tab. The tour will show you your order on the board.</p>
+            <p>
+              Then come back to this tab. The tour will show you your order on the board. Short of time? Tap <b>Order one for me</b> and the tour
+              sends one in.
+            </p>
           </>
         ),
         // Only orders that arrive after the board has been read count as yours.
@@ -1140,17 +1169,17 @@ export const chapters: Chapter[] = [
           if (fresh) yours = fresh;
           return fresh !== undefined;
         },
+        auto: async () => {
+          await api("/api/practice", { action: "onlineOrder", name: cast.guest });
+          nudgeBoard();
+        },
+        autoLabel: "Order one for me",
       },
       {
         path: board,
         title: "There it is",
         target: () => (yours ? card(yours) : null),
-        body: (
-          <p>
-            Your order arrived by itself, marked <b>OL</b> for online and <b>PAID</b>, in the block the website gave you. The kitchen bakes it like any
-            other, and you got the same confirmation a real customer would.
-          </p>
-        ),
+        body: <YourOrder />,
       },
     ],
   },

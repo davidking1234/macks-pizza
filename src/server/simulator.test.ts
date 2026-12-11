@@ -96,6 +96,7 @@ describe("the practice night", () => {
     for (const cast of casts) {
       expect(LAST_NAMES).not.toContain(cast.phone);
       expect(LAST_NAMES).not.toContain(cast.online.split(" ")[1]);
+      expect(LAST_NAMES).not.toContain(cast.guest.split(" ")[1]);
     }
     expect(await sendPracticeOnlineOrder(sql, "", casts[1].online)).toBe(true);
     const added = (await loadDay(sql, FRIDAY)).orders.filter((order) => !before.orders.some((old) => old.id === order.id));

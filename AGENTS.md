@@ -196,6 +196,19 @@ Practice site:
   person chooses "Take the tour" or "Go straight to the board"; the Tour
   screen (`/staff/tour`) starts it again, one chapter at a time if wanted,
   and holds the shorthand list.
+- What the owner asked for after trying it (December 11, 2026), to keep:
+  - The practice sign-in screen is one form with the shared name and
+    password already filled in and one "Sign in" button. Not a second
+    button beside the form: two ways in confused him.
+  - The welcome choice is pick one (it highlights), then "Continue". A
+    choice must not act the moment it is tapped.
+  - Each tour step has one way forward. A step that asks for something
+    has a button that does it on the real screen ("Do it for me", "Type
+    it for me") and the tour then moves on by itself; a step that only
+    explains has "Next". No separate "Skip". If the screen will not take
+    it, the tour moves on after a few seconds (`DONE_FOR_YOU_MS`).
+  - American wording: "a customer named Rivera calls", not "someone
+    called Rivera".
 
 Working method:
 
@@ -404,7 +417,9 @@ Services:
   has a confirmation email and a record like a real one, so the Emails and
   Orders steps have something to show).
   - Everyone shares the one practice site, so a tour takes its customers
-    from `casts` in `src/lib/tour-cast.ts` (Rivera and Dana Whitman first).
+    from `casts` in `src/lib/tour-cast.ts` (Rivera and Dana Whitman first;
+    the third name, `guest`, is on the online order the last chapter
+    places for someone who taps "Order one for me").
     Starting the tour clears the evening only when nobody else's tour is
     under way on it (set up in the last two hours, with another pair's
     orders on the board); otherwise it joins that evening under the next

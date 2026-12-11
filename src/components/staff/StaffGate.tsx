@@ -193,16 +193,18 @@ export function Needs({ role, children }: { role: Role; children: ReactNode }) {
 }
 
 function SignIn({ practice, onDone }: { practice: boolean; onDone: () => void }) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  // On the practice site the shared sign-in is filled in already, so there is one thing to press.
+  const [username, setUsername] = useState(practice ? PRACTICE_LOGIN.username : "");
+  const [password, setPassword] = useState(practice ? PRACTICE_LOGIN.password : "");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function signIn(name: string, word: string) {
+  async function submit(event: FormEvent) {
+    event.preventDefault();
     setBusy(true);
     setProblem("");
     try {
-      await api("/api/staff/login", { username: name, password: word });
+      await api("/api/staff/login", { username, password });
       onDone();
     } catch (error) {
       setProblem(problemMessage(error));
@@ -211,28 +213,19 @@ function SignIn({ practice, onDone }: { practice: boolean; onDone: () => void })
     }
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void signIn(username, password);
-  }
-
   return (
     <div className="signin">
       <form className="card" onSubmit={submit}>
         <h1>
           Mack&apos;s staff {practice && <span className="practice">PRACTICE</span>}
         </h1>
-        <p className="help muted">Sign in to see the order board.</p>
-        {practice && (
-          <div className="practice-hint">
-            <p>
-              This is the practice site. Everything on it is pretend, and everyone trying it out uses the same sign-in: name <b>{PRACTICE_LOGIN.username}</b>,
-              password <b>{PRACTICE_LOGIN.password}</b>.
-            </p>
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void signIn(PRACTICE_LOGIN.username, PRACTICE_LOGIN.password)}>
-              Sign in to the practice site
-            </button>
-          </div>
+        {practice ? (
+          <p className="practice-hint">
+            This is the practice site. Everything on it is pretend. The sign-in everyone shares (name <b>{PRACTICE_LOGIN.username}</b>, password{" "}
+            <b>{PRACTICE_LOGIN.password}</b>) is filled in for you: just press <b>Sign in</b>.
+          </p>
+        ) : (
+          <p className="help muted">Sign in to see the order board.</p>
         )}
         <label className="field">
           Sign-in name
@@ -243,7 +236,7 @@ function SignIn({ practice, onDone }: { practice: boolean; onDone: () => void })
           <input className="input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
         </label>
         {problem && <p className="error" role="alert">{problem}</p>}
-        <button className={practice ? "btn" : "btn primary"} disabled={busy}>
+        <button className="btn primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
@@ -299,44 +292,55 @@ function NewPassword({ name, onDone }: { name: string; onDone: () => void }) {
   );
 }
 
-/** The choice offered straight after signing in on the practice site. */
+type Way = "on" | "tour" | "friday" | "board";
+
+/** The choice offered straight after signing in on the practice site: pick one, then Continue. */
 function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
   const tour = useTour();
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
-  const [busy, setBusy] = useState<"" | "tour" | "on" | "friday">("");
-  const [problem, setProblem] = useState("");
-  const first = name.split(" ")[0];
   // A tour this person began earlier and did not finish.
   const begun = tour.place ?? tour.paused;
+  const [way, setWay] = useState<Way>(begun ? "on" : "tour");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const first = name.split(" ")[0];
   useDialogFocus(box);
 
-  async function begin(what: "tour" | "on" | "friday") {
-    setBusy(what);
+  const ways: { way: Way; title: string; about: string; busy: string }[] = [
+    ...(begun
+      ? [{ way: "on" as const, title: "Carry on with the tour", about: `Pick up where you left off, in chapter ${begun.chapter + 1}: ${chapters[begun.chapter].title}.`, busy: "Finding your place…" }]
+      : []),
+    {
+      way: "tour",
+      title: begun ? "Start the tour again from the beginning" : tour.finished.length > 0 ? "Take the tour again" : "Take the tour",
+      about: "About twenty minutes, or one chapter at a time. It shows you each button on a pretend Friday night, and can press them for you.",
+      busy: "Setting up a pretend Friday night…",
+    },
+    { way: "friday", title: "Start a busy Friday night", about: "No tour. Pretend orders keep arriving by themselves, and you are the kitchen.", busy: "Starting a busy Friday…" },
+    { way: "board", title: "Go straight to the board", about: "Look around on your own, with the site just as the last person left it.", busy: "" },
+  ];
+
+  async function go(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
     setProblem("");
     try {
-      if (what === "tour") {
+      if (way === "tour") {
         await tour.start(0);
         router.push("/staff");
-      } else if (what === "on") await tour.resume();
-      else {
+      } else if (way === "on") await tour.resume();
+      else if (way === "friday") {
         tour.stop();
         await tour.busyFriday();
         router.push("/staff");
-      }
+      } else tour.stop();
       onDone();
     } catch (error) {
       setProblem(problemMessage(error));
-      setBusy("");
+      setBusy(false);
     }
   }
-
-  const fromTheStart = (
-    <button type="button" className={`choice${begun ? "" : " main"}`} disabled={busy !== ""} onClick={() => void begin("tour")} key="tour">
-      <b>{busy === "tour" ? "Setting up a pretend Friday night…" : begun ? "Start the tour again from the beginning" : tour.finished.length > 0 ? "Take the tour again" : "Take the tour"}</b>
-      About twenty minutes, hands on, or a chapter at a time: take a phone order, bake it, change it, slow the website down, change the settings.
-    </button>
-  );
 
   return (
     <div className="tour-scrim">
@@ -346,39 +350,31 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
           This is the practice copy of the Mack&apos;s ordering system. Every order on it is made up and no real money moves, so you cannot break
           anything.
         </p>
-        <div className="choices">
-          {begun && (
-            <button type="button" className="choice main" disabled={busy !== ""} onClick={() => void begin("on")}>
-              <b>{busy === "on" ? "Finding your place…" : "Carry on with the tour"}</b>
-              Pick up where you left off, in chapter {begun.chapter + 1}: {chapters[begun.chapter].title}.
-            </button>
+        <form onSubmit={go}>
+          <fieldset className="choices" disabled={busy}>
+            <legend>What would you like to do?</legend>
+            {ways.map((one) => (
+              <label key={one.way} className={`way${way === one.way ? " picked" : ""}`}>
+                <input type="radio" name="way" value={one.way} checked={way === one.way} onChange={() => setWay(one.way)} />
+                <span>
+                  <b>{one.title}</b>
+                  {one.about}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {problem && (
+            <p className="error" role="alert">
+              {problem}
+            </p>
           )}
-          {fromTheStart}
-          <button type="button" className="choice" disabled={busy !== ""} onClick={() => void begin("friday")}>
-            <b>{busy === "friday" ? "Starting a busy Friday…" : "Start a busy Friday night"}</b>
-            No tour: pretend orders keep arriving by themselves, and you are the kitchen.
-          </button>
-          <button
-            type="button"
-            className="choice"
-            disabled={busy !== ""}
-            onClick={() => {
-              tour.stop();
-              onDone();
-            }}
-          >
-            <b>Go straight to the board</b>
-            Look around on your own, with the site just as the last person left it.
-          </button>
-        </div>
-        {problem && (
-          <p className="error" role="alert">
-            {problem}
-          </p>
-        )}
-        <p className="help">
-          You can start the tour, or pick it up again, whenever you like from <b>Tour</b> in the top row.
-        </p>
+          <div className="welcome-go">
+            <button className="btn primary" disabled={busy}>
+              {busy ? ways.find((one) => one.way === way)?.busy || "Continue" : "Continue"}
+            </button>
+            <span className="help">The tour is always under <b>Tour</b> in the top row.</span>
+          </div>
+        </form>
       </div>
     </div>
   );

@@ -246,6 +246,8 @@ export function TourProvider({ practice, children }: { practice: boolean; childr
 
 /** How long a step waits for the thing it points at before showing itself without it. */
 const GIVE_UP_MS = 2500;
+/** How long after "Do it for me" the tour waits to see the step done before moving on regardless. */
+const DONE_FOR_YOU_MS = 3000;
 /** How long a step waits for its screen to be ready (`ready`) before going ahead anyway. */
 const READY_MS = 10_000;
 /** How long the tick stays on show before the next step. */
@@ -398,15 +400,23 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
     return () => window.clearTimeout(timer);
   }, [stage, move]);
 
+  // Doing it for the person normally finishes the step, and the tour moves on by itself. If the screen
+  // would not take it (the thing asked for is not there), move on all the same, so nobody is left stuck.
+  const giveUp = useRef(0);
+  useEffect(() => () => window.clearTimeout(giveUp.current), []);
+
   async function doIt() {
     setBusy(true);
     setProblem("");
     try {
       if (step.auto) await step.auto();
       else press(step.target?.() ?? null);
+      window.clearTimeout(giveUp.current);
+      giveUp.current = window.setTimeout(() => {
+        if (run.current.stage !== "done") move(1);
+      }, DONE_FOR_YOU_MS);
     } catch (error) {
       setProblem(problemMessage(error));
-    } finally {
       setBusy(false);
     }
   }
@@ -475,16 +485,16 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
               Take me there
             </button>
           ) : step.done && !already ? (
-            <>
-              {(step.auto || step.target) && (
-                <button type="button" className="btn" disabled={busy || stage === "done"} onClick={() => void doIt()}>
-                  {step.autoLabel ?? "Do it for me"}
-                </button>
-              )}
-              <button type="button" className="btn" disabled={stage === "done"} onClick={() => move(1)}>
-                {before + 1 === stepTotal ? "Finish the tour" : "Skip"}
+            // One way forward on a step that asks for something: the tour does it. The person can always do it themselves instead.
+            step.auto || step.target ? (
+              <button type="button" className="btn" disabled={busy || stage === "done"} onClick={() => void doIt()}>
+                {step.autoLabel ?? "Do it for me"}
               </button>
-            </>
+            ) : (
+              <button type="button" className="btn" disabled={stage === "done"} onClick={() => move(1)}>
+                {before + 1 === stepTotal ? "Finish the tour" : "Skip this step"}
+              </button>
+            )
           ) : (
             <button type="button" className="btn primary" onClick={() => move(1)}>
               {before + 1 === stepTotal ? "Finish" : "Next"}
@@ -558,7 +568,8 @@ export function useDialogFocus(box: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    const buttons = () => [...element.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]")];
+    // A group of choices is one stop for the Tab key: the one that is picked.
+    const buttons = () => [...element.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:checked:not(:disabled)")];
     buttons()[0]?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;

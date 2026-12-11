@@ -383,12 +383,17 @@
 .staff .tour-welcome { width: min(520px, 100%); padding: 24px; margin: auto; }
 .staff .tour-welcome h1 { font-size: 24px; margin: 0 0 8px; }
 .staff .tour-welcome p { margin: 0 0 12px; line-height: 1.45; }
-.staff .tour-welcome .choices { display: grid; gap: 10px; margin: 16px 0 10px; }
-.staff .tour-welcome .choice { display: block; width: 100%; text-align: left; background: #fff; border: 2px solid var(--navy); border-radius: 10px; padding: 12px 14px; font-size: 16px; color: var(--ink); }
-.staff .tour-welcome .choice b { display: block; font-size: 18px; color: var(--navy); }
-.staff .tour-welcome .choice.main { background: var(--navy); color: #e6eef2; }
-.staff .tour-welcome .choice.main b { color: #fff; }
-.staff .tour-welcome .choice:disabled { opacity: 0.6; }
+.staff .tour-welcome .choices { display: grid; gap: 8px; margin: 14px 0 12px; padding: 0; border: 0; min-width: 0; }
+.staff .tour-welcome .choices legend { font-weight: 700; font-size: 16px; padding: 0; margin: 0 0 8px; }
+.staff .tour-welcome .way { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 2px solid #c5ced4; border-radius: 10px; padding: 11px 14px; font-size: 15px; line-height: 1.4; color: var(--ink); cursor: pointer; }
+.staff .tour-welcome .way input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--navy); }
+.staff .tour-welcome .way b { display: block; font-size: 17px; color: var(--navy); }
+.staff .tour-welcome .way.picked { border-color: var(--navy); background: #eef4f7; }
+.staff .tour-welcome .way:has(input:focus-visible) { outline: 3px solid #f0b429; outline-offset: 2px; }
+.staff .tour-welcome .choices:disabled .way { opacity: 0.6; cursor: default; }
+.staff .tour-welcome .welcome-go { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.staff .tour-welcome .welcome-go .btn { font-size: 17px; padding: 10px 26px; }
+.staff .tour-welcome .welcome-go .help { margin: 0; }
 .staff .chapters { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .staff .chapters li { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; background: #fff; }
 .staff .chapters .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--desk); display: grid; place-items: center; font-weight: 700; }
@@ -400,7 +405,6 @@
 .staff .cheats li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px dotted var(--line); }
 .staff .cheats kbd { flex: none; min-width: 52px; text-align: center; }
 .staff .signin .practice-hint { background: #fff6d6; border: 1px solid #e8d48a; border-radius: 8px; padding: 10px 12px; margin: 10px 0 14px; font-size: 15px; }
-.staff .signin .practice-hint p { margin: 0 0 8px; }
 @media (prefers-reduced-motion: reduce) {
   .staff .tour-card, .staff .tour-bar span { transition: none; }
 }

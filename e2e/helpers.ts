@@ -26,6 +26,13 @@ export async function refused(request: APIRequestContext, path: string, body?: u
   return { status: response.status(), error: answer.error ?? "" };
 }
 
+/** Answers the choice the practice site offers after signing in: pick one, then Continue. */
+export async function welcome(page: Page, choice: RegExp): Promise<void> {
+  const box = page.getByRole("dialog", { name: "Welcome" });
+  await box.getByRole("radio", { name: choice }).check();
+  await box.getByRole("button", { name: "Continue" }).click();
+}
+
 /** Signs in on the staff page, as a boss by default. */
 export async function signIn(page: Page, username = "david"): Promise<void> {
   await page.goto("/staff");
@@ -33,7 +40,7 @@ export async function signIn(page: Page, username = "david"): Promise<void> {
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   // The practice site offers the tour straight after signing in.
-  await page.getByRole("button", { name: /Go straight to the board/ }).click();
+  await welcome(page, /Go straight to the board/);
   await expect(page.locator(".daybar")).toBeVisible();
 }
 

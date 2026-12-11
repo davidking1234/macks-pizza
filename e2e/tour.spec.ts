@@ -1,11 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { at, call, orderBody, refused } from "./helpers";
+import { at, call, orderBody, refused, welcome } from "./helpers";
 
 /**
  * The practice site's shared sign-in and the hands-on tour.
  *
  * The long test takes the whole tour the way a person would, pressing the
- * real buttons the tour points at (never "Do it for me"), so it fails if a
+ * real buttons the tour points at (never the tour's own "Do it for me"), so it fails if a
  * step stops noticing what was done or the tour's card covers the button.
  */
 
@@ -15,8 +15,12 @@ const SHARED = { username: "mackspizza", password: "password" };
 
 async function signInShared(page: Page): Promise<void> {
   await page.goto("/staff");
-  await expect(page.getByText("everyone trying it out uses the same sign-in")).toBeVisible();
-  await page.getByRole("button", { name: "Sign in to the practice site" }).click();
+  // One form, with the shared sign-in already in it, and one button.
+  await expect(page.getByText("The sign-in everyone shares")).toBeVisible();
+  await expect(page.getByLabel("Sign-in name")).toHaveValue(SHARED.username);
+  await expect(page.getByLabel("Password")).toHaveValue(SHARED.password);
+  await expect(page.getByRole("button")).toHaveCount(1);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Welcome" })).toBeVisible();
 }
 
@@ -43,7 +47,7 @@ async function goTo(page: Page, screen: string): Promise<void> {
 
 test("the practice site has one shared sign-in, which cannot change its password", async ({ page }) => {
   await signInShared(page);
-  await page.getByRole("button", { name: /Go straight to the board/ }).click();
+  await welcome(page, /Go straight to the board/);
   await expect(page.getByRole("dialog", { name: "Welcome" })).toBeHidden();
   await expect(page.locator(".daybar")).toBeVisible();
   await expect(tourCard(page)).toBeHidden();
@@ -74,7 +78,7 @@ test("the whole tour, done by hand", async ({ page, browser }) => {
   });
 
   await signInShared(page);
-  await page.getByRole("button", { name: /Take the tour/ }).click();
+  await welcome(page, /Take the tour/);
   const card = tourCard(page);
   await expect(card).toBeVisible({ timeout: 30_000 });
 
@@ -252,7 +256,7 @@ test("the whole tour, done by hand", async ({ page, browser }) => {
 
 test("the tour can be left, picked up again and started at any chapter", async ({ page }) => {
   await signInShared(page);
-  await page.getByRole("button", { name: /Take the tour/ }).click();
+  await welcome(page, /Take the tour/);
   await read(page, "This is the order board");
   await read(page, "Five-minute blocks");
   await onStep(page, "One order");
@@ -307,7 +311,7 @@ test("two people can take the tour at once, each with their own customer", async
   };
 
   await signInShared(page);
-  await page.getByRole("button", { name: /Take the tour/ }).click();
+  await welcome(page, /Take the tour/);
   await firstChapters(page);
   await expect(page.locator(".board .order", { hasText: "Rivera" })).toBeVisible();
 
@@ -315,7 +319,7 @@ test("two people can take the tour at once, each with their own customer", async
   const elsewhere = await browser.newContext();
   const other = await elsewhere.newPage();
   await signInShared(other);
-  await other.getByRole("button", { name: /Take the tour/ }).click();
+  await welcome(other, /Take the tour/);
   await read(other, "This is the order board");
   // The first person's evening was not cleared away.
   await expect(page.locator(".board .order", { hasText: "Rivera" })).toBeVisible();
@@ -342,27 +346,33 @@ test("two people can take the tour at once, each with their own customer", async
   await call(page.request, "/api/practice", { action: "reset" });
 });
 
-test("skipping or leaving halfway puts back what the tour changed", async ({ page }) => {
+test("the tour's one button does each step for the person, and leaving halfway puts back what was changed", async ({ page }) => {
   await signInShared(page);
-  await page.getByRole("button", { name: /Go straight to the board/ }).click();
+  await welcome(page, /Go straight to the board/);
   const nav = page.getByRole("navigation", { name: "Staff screens" });
-  const skip = () => tourCard(page).getByRole("button", { name: "Skip" }).click();
-  const leave = () => tourCard(page).getByRole("button", { name: "Leave the tour" }).click();
+  const card = tourCard(page);
+  const leave = () => card.getByRole("button", { name: "Leave the tour" }).click();
+  /** A step has one way forward besides doing it by hand: the button that does it. */
+  const forMe = async (title: string, button = "Do it for me") => {
+    await onStep(page, title);
+    await expect(card.getByRole("button", { name: /Skip/ })).toHaveCount(0);
+    await card.getByRole("button", { name: button, exact: true }).click();
+  };
 
   await nav.getByRole("link", { name: "Tour" }).click();
   await page.getByRole("button", { name: "Start chapter 5: Online orders" }).click();
-  await onStep(page, "Hear them arrive");
-  await skip();
-  await onStep(page, "Here comes one");
-  await skip();
+  await forMe("Hear them arrive");
+  await forMe("Here comes one", "Send one in");
   await read(page, "An online order");
+  await expect(page.getByRole("button", { name: "Sound on" })).toBeVisible();
+  await expect(page.locator(".board .order", { hasText: "Dana Whitman" })).toBeVisible();
 
-  // One time is closed, and the step that opens it again is skipped: the tour opens it.
-  await onStep(page, "Close one busy time");
-  await page.locator(".board .block.after-now .online-toggle:not(.closed)").first().click();
+  // The tour closes one time and opens it again, on the real board.
+  await forMe("Close one busy time");
   await onStep(page, "Open it again");
   await expect(page.locator(".board .online-toggle.closed")).toHaveCount(1);
-  await skip();
+  await forMe("Open it again");
+  await onStep(page, "Slammed? Pause everything");
   await expect(page.locator(".board .online-toggle.closed")).toHaveCount(0);
 
   // Online ordering is paused and the person walks away: it is switched back on.
@@ -385,12 +395,22 @@ test("skipping or leaving halfway puts back what the tour changed", async ({ pag
   await leave();
   await expect.poll(soldOut).not.toContain("Mushrooms");
 
+  // The last chapter asks the person to order as a customer. The tour will place one for them instead.
+  await nav.getByRole("link", { name: "Tour" }).click();
+  await page.getByRole("button", { name: "Start chapter 10: Be the customer" }).click();
+  await forMe("Now order one yourself", "Order one for me");
+  await expect(card.getByRole("heading")).toHaveText("There it is", { timeout: 15_000 });
+  await expect(card).toContainText("The tour placed this one for you");
+  await expect(page.locator(".board .order", { hasText: "Jo Mercer" })).toBeInViewport();
+  await card.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "The tour is finished" })).toBeVisible();
+
   await call(page.request, "/api/practice", { action: "reset" });
 });
 
 test("someone who skips the tour can start a busy Friday straight from the welcome", async ({ page }) => {
   await signInShared(page);
-  await page.getByRole("button", { name: /Start a busy Friday night/ }).click();
+  await welcome(page, /Start a busy Friday night/);
   await expect(page.getByRole("dialog", { name: "Welcome" })).toBeHidden({ timeout: 30_000 });
   await expect(tourCard(page)).toBeHidden();
   await expect(page.locator(".bar .clock")).toHaveText(/^6:1\d PM$/);
