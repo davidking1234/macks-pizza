@@ -53,62 +53,28 @@ usually within a few minutes, including any change the database needs.
 You never need a password or key for Supabase, Vercel or Square. Those stay
 in the hosting settings, and only David changes them.
 
-## Running it on a computer
+## Running it locally (Mac or Linux)
 
-It needs Node 22 and PostgreSQL 16.
-
-```bash
-npm install
-```
-
-Create a database and point the site at it in a file called `.env.local`:
-
-```
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/macks_dev
-```
-
-Create the tables:
+Needs Node 22 and either Docker (recommended) or PostgreSQL 16.
 
 ```bash
-npm run db:migrate
-```
-
-Make it a practice site with logins (prints the starting passcodes once):
-
-```bash
-node --env-file=.env.local scripts/practice-setup.mjs
-```
-
-Start it:
-
-```bash
+npm ci
+npm run db:setup
 npm run dev
 ```
+
+`npm run db:setup` starts a local PostgreSQL 16 container (`docker-compose.yml`, or native Postgres on Linux), creates `macks_dev`, `macks_test`, and `macks_e2e`, runs migrations, seeds practice logins (`david`, `bob`, `jodi`, `kitchen` with password `macks-dev-1`), and writes `.env.local` if missing.
 
 Then open http://localhost:3000, and http://localhost:3000/staff to sign in.
 
 ## Checks
 
 ```bash
-npm run lint
+npm run check      # lint, typecheck, Vitest (macks_test), and production build
+npm run e2e:web    # Playwright browser tests (macks_e2e on port 3210; alias: npm run test:e2e)
 ```
 
-```bash
-npm run typecheck
-```
-
-```bash
-npm test
-```
-
-```bash
-npm run test:e2e
-```
-
-`npm test` runs the rules and the server code against a test database
-(`macks_test`, wiped each run). `npm run test:e2e` plays a whole practice
-night in a real browser (see `e2e/README.md`). GitHub runs all of them on
-every change.
+GitHub Actions runs both jobs on every pull request and push to `main`.
 
 ## Settings the hosting needs
 
