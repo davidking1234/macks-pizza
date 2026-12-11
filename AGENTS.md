@@ -95,7 +95,10 @@ Timing rules (all numbers are staff settings):
 - Staff can remove individual blocks from what online customers are offered.
 
 Staff will type phone orders in the same shorthand they use today, and the
-system turns each line into a priced order. The reader never refuses a line:
+system turns each line into a priced order. Pies typed on one line are
+split at each "/" (`entryLines` in `shorthand.ts`, used by the board's
+preview and by the server alike), with or without spaces round it, while
+"1/2" and "1/4" stay whole. The reader never refuses a line:
 unknown words become the name or a note. Prices the menu has no rule for
 (quarters) are estimated and flagged for staff, and an
 amount staff type ("$56") overrides ours. Ricotta and garlic on a white pie
@@ -246,7 +249,12 @@ Services:
   The one exception is `getSiteStatus()` in `src/server/site-status.ts`
   (season, hours, whether ordering is on, practice or not): it is cached with
   `'use cache'` under a tag that saving the settings clears, and the header,
-  home page, layout and `robots.ts` read it.
+  home page, layout and `robots.ts` read it. `getOrderStart()` beside it is
+  cached the same way and gives `/order` enough (ordering on or off, the
+  most pies, what is sold out) to send the menu in the page itself, so a
+  slow phone shows it in under a second instead of "Loading…".
+  `OrderFirstLook` draws that first menu; `OrderApp` then asks the server
+  what is true right now, and checkout always waits for that answer.
 - Sign-in is our own: scrypt password hashes, random session tokens stored
   only as SHA-256, httpOnly cookies (`macks_staff`, `macks_customer`).
   `requireStaff("manager")` in a route checks the role.
@@ -313,6 +321,8 @@ Services:
   `sendWaitingEmails` (`src/server/email-send.ts`) through Resend once
   `RESEND_API_KEY` and `EMAIL_FROM` are set; until then staff can read them on
   the Emails screen. Practice emails carry "[Practice]" in the subject. The
+  emails of orders the practice night made up (`note = 'practice'`) are
+  never sent, whatever keys are set: their addresses are invented. The
   cancel and reset links in a stored email are blanked out
   (`hideOldEmailLinks`) once it has been sent, has been given up on, or is a
   day old. On a practice site that sends no email they stay whole for a day,
@@ -391,11 +401,19 @@ Services:
   (2027-07-09, 6:15 PM, "steady") and follows two orders nobody else on a
   practice night has: a phone order for "Rivera" and an online one for
   "Dana Whitman" (`sendPracticeOnlineOrder` in `src/server/simulator.ts`,
-  the `onlineOrder` practice action). The steps find things by class names
+  the `onlineOrder` practice action; it has a confirmation email and a
+  record like a real online order, so the Emails and Orders steps have
+  something to show). The steps find things by class names
   and button words, so after renaming a button or changing a screen, run
   `npx playwright test e2e/tour.spec.ts`: it takes the whole tour by hand
   and fails where a step no longer notices or the card covers the button.
-  When a screen gains something staff must know, add a step.
+  When a screen gains something staff must know, add a step. A step that
+  changes the practice site for a later step to put back (a closed pickup
+  time, paused ordering, mushrooms sold out, Friday's limit, the employee
+  view) says so with `leaves`, and the step that puts it back with
+  `restores`: the tour then puts it back itself (`putBack`) when that step
+  is skipped or the person leaves in between, so nobody else finds the
+  practice site with online ordering switched off.
 
 ## Still to do
 

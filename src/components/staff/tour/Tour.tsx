@@ -16,7 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, problemMessage } from "@/lib/api";
 import { forgetSeen } from "../seen";
-import { chapters, screenNames, stepTotal, TOUR_DATE, TOUR_MINUTES, type Step } from "./chapters";
+import { chapters, everyLeft, putBack, screenNames, stepTotal, TOUR_DATE, TOUR_MINUTES, type Left, type Step } from "./chapters";
 import { isShown, nudgeBoard, press, shown, withText } from "./dom";
 
 interface Place {
@@ -28,6 +28,8 @@ interface Kept {
   place: Place | null;
   /** The chapters finished on this device, by id. */
   finished: string[];
+  /** What the tour has changed on the practice site and not yet put back. */
+  left: Left[];
 }
 
 export interface TourControls {
@@ -52,10 +54,19 @@ function readKept(): Kept {
   try {
     const kept = JSON.parse(window.localStorage.getItem(KEY) ?? "null") as Kept | null;
     const place = kept?.place && chapters[kept.place.chapter]?.steps[kept.place.step] ? kept.place : null;
-    return { place, finished: Array.isArray(kept?.finished) ? kept.finished.filter((id) => typeof id === "string") : [] };
+    return {
+      place,
+      finished: Array.isArray(kept?.finished) ? kept.finished.filter((id) => typeof id === "string") : [],
+      left: Array.isArray(kept?.left) ? everyLeft.filter((what) => kept.left.includes(what)) : [],
+    };
   } catch {
-    return { place: null, finished: [] };
+    return { place: null, finished: [], left: [] };
   }
+}
+
+/** Puts back, quietly, what the tour changed. A failure is not worth stopping anyone for: it is a practice site. */
+function putBackAll(left: Left[]): void {
+  for (const what of left) void putBack(what).catch(() => {});
 }
 
 interface PracticeLook {
@@ -86,7 +97,7 @@ async function onTourNight(): Promise<boolean> {
 
 export function TourProvider({ practice, children }: { practice: boolean; children: ReactNode }) {
   // The staff screens are only ever drawn in the browser, after the sign-in check, so this can be read at once.
-  const [kept, setKept] = useState<Kept>(() => (practice ? readKept() : { place: null, finished: [] }));
+  const [kept, setKept] = useState<Kept>(() => (practice ? readKept() : { place: null, finished: [], left: [] }));
   const [ended, setEnded] = useState(false);
 
   const keep = useCallback((next: Kept) => {
@@ -100,29 +111,43 @@ export function TourProvider({ practice, children }: { practice: boolean; childr
 
   const start = useCallback(
     async (chapter = 0, fresh = false) => {
+      const before = readKept();
+      // A tour abandoned earlier (the browser was closed) may have left something changed.
+      for (const what of before.left) await putBack(what).catch(() => {});
       if (fresh || chapter === 0 || !(await onTourNight().catch(() => false))) await startTourNight();
       setEnded(false);
-      keep({ place: { chapter, step: 0 }, finished: readKept().finished });
+      keep({ place: { chapter, step: 0 }, finished: before.finished, left: [] });
     },
     [keep],
   );
 
   const stop = useCallback(() => {
+    const now = readKept();
     setEnded(false);
-    keep({ place: null, finished: readKept().finished });
+    keep({ place: null, finished: now.finished, left: [] });
+    putBackAll(now.left);
   }, [keep]);
 
   const move = useCallback(
-    (by: 1 | -1) => {
+    (by: 1 | -1, did = false) => {
       const now = readKept();
       const place = now.place;
       if (!place) return;
       const chapter = chapters[place.chapter];
       if (by === 1) {
-        if (place.step + 1 < chapter.steps.length) return keep({ ...now, place: { chapter: place.chapter, step: place.step + 1 } });
+        const step = chapter.steps[place.step];
+        let left = now.left;
+        if (did && step.leaves && !left.includes(step.leaves)) left = [...left, step.leaves];
+        if (step.restores && left.includes(step.restores)) {
+          // The step that puts it back was skipped: the tour does it instead.
+          if (!did) putBackAll([step.restores]);
+          left = left.filter((what) => what !== step.restores);
+        }
+        if (place.step + 1 < chapter.steps.length) return keep({ ...now, left, place: { chapter: place.chapter, step: place.step + 1 } });
         const finished = now.finished.includes(chapter.id) ? now.finished : [...now.finished, chapter.id];
-        if (place.chapter + 1 < chapters.length) return keep({ place: { chapter: place.chapter + 1, step: 0 }, finished });
-        keep({ place: null, finished });
+        if (place.chapter + 1 < chapters.length) return keep({ place: { chapter: place.chapter + 1, step: 0 }, finished, left });
+        keep({ place: null, finished, left: [] });
+        putBackAll(left);
         setEnded(true);
         return;
       }
@@ -153,7 +178,7 @@ const CELEBRATE_MS = 900;
 
 type Stage = "going" | "waiting" | "showing" | "done";
 
-function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1) => void; stop: () => void }) {
+function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: boolean) => void; stop: () => void }) {
   const chapter = chapters[place.chapter];
   const step: Step = chapter.steps[place.step];
   const pathname = usePathname();
@@ -259,7 +284,7 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1) => void
   // A moment to see the tick, then on to the next step.
   useEffect(() => {
     if (stage !== "done") return;
-    const timer = window.setTimeout(() => move(1), CELEBRATE_MS);
+    const timer = window.setTimeout(() => move(1, true), CELEBRATE_MS);
     return () => window.clearTimeout(timer);
   }, [stage, move]);
 

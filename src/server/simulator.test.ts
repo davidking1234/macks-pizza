@@ -68,7 +68,7 @@ describe("the practice night", () => {
   it("can send in one online order on request, for the tour", async () => {
     await startPracticeNight(sql, { scenario: "quiet", date: FRIDAY, minutes: at(18, 15), autoOrders: false, autoKitchen: false });
     const before = await loadDay(sql, FRIDAY);
-    expect(await sendPracticeOnlineOrder(sql)).toBe(true);
+    expect(await sendPracticeOnlineOrder(sql, "https://practice.example")).toBe(true);
     const after = await loadDay(sql, FRIDAY);
     expect(after.version).toBeGreaterThan(before.version);
     const added = after.orders.filter((order) => !before.orders.some((old) => old.id === order.id));
@@ -76,6 +76,26 @@ describe("the practice night", () => {
     expect(added[0]).toMatchObject({ source: "online", kind: "pickup", paid: true, name: "Dana Whitman" });
     expect(added[0].time).toBeGreaterThanOrEqual(at(18, 30));
     expect(added[0].items.filter((item) => item.pies > 0)).toHaveLength(2);
+
+    // Like a real online order it leaves a confirmation email with a working link, and a line in its record.
+    const [mail] = await sql<{ to_email: string; subject: string; body_text: string }[]>`select to_email, subject, body_text from emails where order_id = ${added[0].id}`;
+    expect(mail.to_email).toBe("dana.whitman@example.com");
+    expect(mail.subject).toContain("pickup number");
+    const link = /https:\/\/practice\.example\/order\/([A-Z0-9]+)\?k=(\S+)/.exec(mail.body_text);
+    expect(link).not.toBeNull();
+    const [row] = await sql<{ code: string }[]>`select code from orders where id = ${added[0].id}`;
+    expect(link![1]).toBe(row.code);
+    const record = await sql`select action from activity where order_id = ${added[0].id}`;
+    expect(record.map((line) => line.action)).toEqual(["placed an online order"]);
+  });
+
+  it("puts the online order in a time that staff have not closed", async () => {
+    await startPracticeNight(sql, { scenario: "quiet", date: FRIDAY, minutes: at(18, 15), autoOrders: false, autoKitchen: false });
+    await sql`insert into closed_blocks (service_date, block_min) values (${FRIDAY}, ${at(18, 35)})`;
+    const before = await loadDay(sql, FRIDAY);
+    expect(await sendPracticeOnlineOrder(sql)).toBe(true);
+    const added = (await loadDay(sql, FRIDAY)).orders.filter((order) => !before.orders.some((old) => old.id === order.id));
+    expect(added[0].time).toBeGreaterThanOrEqual(at(18, 40));
   });
 
   it("does nothing on the live site", async () => {

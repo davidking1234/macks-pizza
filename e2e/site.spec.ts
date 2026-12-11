@@ -27,6 +27,13 @@ for (const { path, heading } of pages) {
   });
 }
 
+test("the order page arrives with the menu already in it, before the browser has done anything", async ({ request }) => {
+  const html = await (await request.get("/order")).text();
+  expect(html).toContain("Order for Pickup");
+  expect(html).toContain("Traditional Pie");
+  expect(html).not.toContain("Loading");
+});
+
 test("the practice site says clearly that it is not the real one", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText(/practice site/i).first()).toBeVisible();

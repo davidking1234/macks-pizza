@@ -430,6 +430,21 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
   return line;
 }
 
+/**
+ * Turns what was typed in the entry box into one item per line. Items are
+ * typed on lines of their own or with "/" between them, with or without
+ * spaces round it ("P pep / Mp" and "P pep/Mp" are both two pies). A
+ * fraction such as 1/2 or 1/4 is left alone.
+ */
+export function entryLines(text: string): string {
+  return text
+    .replace(/(\d)\/(?=\d)/g, "$1\u0000")
+    .split(/\r?\n|\s*\/\s*/)
+    .map((line) => line.replace(/\u0000/g, "/").trim())
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
 /** Reads an order typed in shorthand, one item per line. */
 export function parseOrder(text: string): ParsedOrder {
   const order: OrderLevel = { nameParts: [], paid: false, online: false, toGo: false, here: false };

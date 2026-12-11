@@ -3,7 +3,7 @@ import { isDay } from "@/lib/time";
 import { advancePretendTime, clearPretendTime, now, setPretendRunning } from "@/server/clock";
 import { db } from "@/server/db";
 import { ApiError, bad } from "@/server/errors";
-import { readJson, requireStaff, route } from "@/server/request";
+import { readJson, requireStaff, route, siteOrigin } from "@/server/request";
 import { SITE_STATUS_TAG } from "@/server/site-status";
 import { practiceState, resetPractice, sendPracticeOnlineOrder, simulate, startPracticeNight, stopPracticeNight, updatePracticeNight, type Scenario } from "@/server/simulator";
 
@@ -87,7 +87,7 @@ export const POST = route(async (request) => {
       break;
     }
     case "onlineOrder":
-      if (!(await sendPracticeOnlineOrder(sql))) throw bad("There is no room left for an online order on this practice day. Start a new practice night first.");
+      if (!(await sendPracticeOnlineOrder(sql, siteOrigin(request)))) throw bad("There is no room left for an online order on this practice day. Start a new practice night first.");
       break;
     case "realTime":
       await stopPracticeNight(sql);

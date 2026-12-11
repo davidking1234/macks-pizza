@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseOrder, toShorthand } from "./shorthand";
+import { entryLines, parseOrder, toShorthand } from "./shorthand";
 import type { PieItem } from "./order";
 
 const at = (hour: number, minute: number) => hour * 60 + minute;
@@ -146,5 +146,25 @@ describe("order details", () => {
     const order = parseOrder("P #7");
     expect(order.items).toHaveLength(1);
     expect(order.lines[0].warnings).toEqual(['Not sure what "#7" means']);
+  });
+});
+
+describe("one line with a slash between pies", () => {
+  it("splits at a slash with or without spaces round it", () => {
+    expect(entryLines("P pep / P 1/2 mush 640 Rivera")).toBe("P pep\nP 1/2 mush 640 Rivera");
+    expect(entryLines("P pep/P mush 640 Kelly")).toBe("P pep\nP mush 640 Kelly");
+    expect(entryLines("P pep /Mp ga/ 2 salads 715 Smith")).toBe("P pep\nMp ga\n2 salads 715 Smith");
+    expect(entryLines("  P\r\n\nMp  ")).toBe("P\nMp");
+  });
+
+  it("leaves fractions alone", () => {
+    expect(entryLines("P 1/2 pep 1/2 sge/P 1/4 mush")).toBe("P 1/2 pep 1/2 sge\nP 1/4 mush");
+  });
+
+  it("loses no pie when the spaces are left out", () => {
+    const order = parseOrder(entryLines("P pep/P 1/2 mush 640 Kelly"));
+    expect(order.items.map(toShorthand)).toEqual(["P pep", "P ½ mush"]);
+    expect(order.name).toBe("Kelly");
+    expect(order.time).toBe(18 * 60 + 40);
   });
 });

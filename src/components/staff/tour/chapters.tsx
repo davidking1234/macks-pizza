@@ -13,7 +13,16 @@
 
 import type { ReactNode } from "react";
 import { api } from "@/lib/api";
+import { forgetSeen } from "../seen";
 import { choose, count, nudgeBoard, press, shown, shownAll, typeInto, withText } from "./dom";
+
+/**
+ * Something a step changes on the practice site that a later step puts back.
+ * The tour remembers what is still changed, and puts it back itself when the
+ * person skips that later step or leaves the tour in between.
+ */
+export type Left = "times" | "mushrooms" | "friday" | "employee";
+export const everyLeft: Left[] = ["times", "mushrooms", "friday", "employee"];
 
 export interface Step {
   /** The staff screen this happens on. The tour sends the person there first. */
@@ -35,6 +44,10 @@ export interface Step {
   reveal?: () => void;
   /** The step is about an order's panel. Before any other step the tour closes a panel left open. */
   panel?: boolean;
+  /** Doing this step changes this on the practice site. */
+  leaves?: Left;
+  /** Doing this step puts it back. */
+  restores?: Left;
 }
 
 export interface Chapter {
@@ -89,19 +102,33 @@ interface BoardLook {
   orders: { name?: string; status: string }[];
 }
 
+/** True when the day has this customer's order and it has not been cancelled. */
+async function onTheDay(name: string): Promise<{ date: string; there: boolean }> {
+  const day = await api<BoardLook>("/api/staff/board");
+  return { date: day.date, there: day.orders.some((order) => order.name === name && order.status !== "cancelled") };
+}
+
+/** A finished order the board is hiding cannot be pointed at: show finished orders again. */
+function showFinished(): void {
+  const hide = dayButton("Hide finished");
+  if (hide?.getAttribute("aria-pressed") === "true") press(hide);
+}
+
 /** Puts Rivera's phone order on the board if it is not there (a skipped step, or someone wiped the night). */
 async function needRivera(): Promise<void> {
+  // The order is followed until it is finished, so finished orders must stay on show.
+  showFinished();
   if (rivera()) return;
-  const day = await api<BoardLook>("/api/staff/board");
-  if (!day.orders.some((order) => order.name === "Rivera")) await api("/api/staff/orders", { text: PHONE_ORDER, date: day.date });
+  const day = await onTheDay("Rivera");
+  if (!day.there) await api("/api/staff/orders", { text: PHONE_ORDER, date: day.date });
   nudgeBoard();
 }
 
 /** Makes sure the pretend online order has arrived. */
 async function needDana(): Promise<void> {
+  showFinished();
   if (dana()) return;
-  const day = await api<BoardLook>("/api/staff/board");
-  if (!day.orders.some((order) => order.name === "Dana Whitman")) await api("/api/practice", { action: "onlineOrder" });
+  if (!(await onTheDay("Dana Whitman")).there) await api("/api/practice", { action: "onlineOrder" });
   nudgeBoard();
 }
 
@@ -109,9 +136,16 @@ async function needDana(): Promise<void> {
 
 const drawer = () => shown(".drawer");
 const drawerButton = (name: string) => withText<HTMLButtonElement>(".drawer .btn", name);
-const drawerText = () => shown<HTMLTextAreaElement>(".drawer textarea");
+/** True when the panel that is open is Rivera's, not some other order's. */
+const riveraOpen = () => (shown(".drawer h2")?.textContent ?? "").includes("Rivera");
+const riveraButton = (name: string) => (riveraOpen() ? drawerButton(name) : null);
+const riveraText = () => (riveraOpen() ? shown<HTMLTextAreaElement>(".drawer textarea") : null);
 const openRivera = () => {
-  if (!drawer()) press(shown(".meta", rivera() ?? undefined));
+  if (riveraOpen()) return;
+  // Some other order's panel is in the way: close it, then open the right one.
+  const other = drawer() !== null;
+  if (other) press(drawerButton("Close"));
+  window.setTimeout(() => press(shown(".meta", rivera() ?? undefined)), other ? 200 : 0);
 };
 
 // Settings
@@ -119,6 +153,48 @@ const openRivera = () => {
 const fridayMost = () => shown<HTMLInputElement>('#pies input[aria-label="Friday most pies"]');
 const piesSaved = () => shown("#pies .saverow .ok") !== null;
 const mushrooms = () => withText("#sold-out .tick", "Mushrooms");
+
+const roleList = () => shown<HTMLSelectElement>('.bar select[aria-label="See the site as"]');
+const FRIDAY = 5;
+
+/** Undoes one thing the tour changed, wherever the person is now. Safe to call when it was never changed. */
+export async function putBack(what: Left): Promise<void> {
+  if (what === "times") {
+    // Every pickup time left today goes back on the website.
+    const day = await api<BoardLook>("/api/staff/board");
+    await api("/api/staff/blocks", { date: day.date, all: true, closed: false });
+    nudgeBoard();
+  } else if (what === "mushrooms") {
+    const tick = mushrooms();
+    if (tick) {
+      if (tick.classList.contains("on")) press(tick);
+      return;
+    }
+    const { settings } = await api<{ settings: { soldOut: string[] } }>("/api/staff/settings");
+    if (!settings.soldOut.includes("Mushrooms")) return;
+    await api("/api/staff/settings", { soldOut: settings.soldOut.filter((id) => id !== "Mushrooms") });
+    forgetSeen();
+  } else if (what === "friday") {
+    const { settings } = await api<{ settings: { piesPerBlock: { max: number; min: number }[] } }>("/api/staff/settings");
+    if (settings.piesPerBlock[FRIDAY]?.max !== 15) return;
+    if (fridayMost()) {
+      typeInto(fridayMost(), "20");
+      window.setTimeout(() => press(shown("#pies .saverow .btn")), 150);
+      return;
+    }
+    await api("/api/staff/settings", { piesPerBlock: settings.piesPerBlock.map((limits, day) => (day === FRIDAY ? { ...limits, max: 20 } : limits)) });
+    forgetSeen();
+  } else {
+    const list = roleList();
+    if (list) {
+      if (list.value !== "admin") choose(list, "admin");
+    } else await api("/api/staff/role", { role: null });
+  }
+}
+
+// The Orders screen
+
+const danaRow = () => withText<HTMLButtonElement>(".orders-table .linklike", "Dana Whitman");
 
 export const chapters: Chapter[] = [
   {
@@ -161,7 +237,7 @@ export const chapters: Chapter[] = [
         target: anOrder,
         body: (
           <>
-            <p>Each line is one pie, in the kitchen&apos;s own shorthand. The line underneath is the order itself:</p>
+            <p>Each line is one pie (or a salad or a drink), in the kitchen&apos;s own shorthand. The line underneath is the order itself:</p>
             <ul>
               <li>
                 the <b>pickup number</b>, which is simply the time, such as 6:41
@@ -183,7 +259,7 @@ export const chapters: Chapter[] = [
         target: () => shown(".bar .stats"),
         body: (
           <p>
-            The clock, and how many pies are <b>waiting</b>, <b>in the oven</b> and <b>out</b> today. They change as you work.
+            The clock, and how many pies are <b>waiting</b>, <b>in the oven</b> and <b>out</b> on the day you are looking at. They change as you work.
           </p>
         ),
       },
@@ -239,7 +315,10 @@ export const chapters: Chapter[] = [
           </>
         ),
         setup: async () => {
-          if (!rivera() && entryBox() && !entryBox()!.value.includes("Rivera")) typeInto(entryBox(), PHONE_ORDER);
+          // The typing step was skipped: fill the box in, unless the order is already on the day.
+          const box = entryBox();
+          if (rivera() || !box || box.value.includes("Rivera")) return;
+          if (!(await onTheDay("Rivera")).there) typeInto(box, PHONE_ORDER);
         },
         done: () => rivera() !== null,
       },
@@ -362,12 +441,12 @@ export const chapters: Chapter[] = [
             They are running late. Tap the bottom line of the order, where it says <b>Edit order</b>.
           </p>
         ),
-        done: () => drawer() !== null,
+        done: riveraOpen,
       },
       {
         path: board,
         title: "Change the time",
-        target: drawerText,
+        target: riveraText,
         setup: needRivera,
         reveal: openRivera,
         body: (
@@ -378,9 +457,9 @@ export const chapters: Chapter[] = [
             </p>
           </>
         ),
-        done: () => /\b6:?50\b/.test(drawerText()?.value ?? ""),
+        done: () => /\b6:?50\b/.test(riveraText()?.value ?? ""),
         auto: () => {
-          const box = drawerText();
+          const box = riveraText();
           if (!box) return;
           const changed = box.value.replace(/\b6:?40\b/, "650");
           typeInto(box, changed === box.value ? `${box.value.trim()}\n650 Rivera` : changed);
@@ -390,19 +469,19 @@ export const chapters: Chapter[] = [
       {
         path: board,
         title: "Save it",
-        target: () => drawerButton("Save changes"),
+        target: () => riveraButton("Save changes"),
         reveal: openRivera,
         body: (
           <p>
             Tap <b>Save changes</b>. The order moves to the 6:50 block on every screen.
           </p>
         ),
-        done: () => (shown(".drawer h2")?.textContent ?? "").startsWith("6:50"),
+        done: () => riveraOpen() && (shown(".drawer h2")?.textContent ?? "").startsWith("6:50"),
       },
       {
         path: board,
         title: "They pay at the counter",
-        target: () => drawerButton("Mark paid") ?? drawerButton("Mark not paid"),
+        target: () => riveraButton("Mark paid") ?? riveraButton("Mark not paid"),
         reveal: openRivera,
         body: (
           <>
@@ -414,12 +493,12 @@ export const chapters: Chapter[] = [
             </p>
           </>
         ),
-        done: () => drawerButton("Mark not paid") !== null,
+        done: () => riveraButton("Mark not paid") !== null,
       },
       {
         path: board,
         title: "If they cancel",
-        target: () => drawerButton("Cancel this order"),
+        target: () => riveraButton("Cancel this order"),
         reveal: openRivera,
         body: (
           <>
@@ -435,7 +514,7 @@ export const chapters: Chapter[] = [
       {
         path: board,
         title: "Hand it over",
-        target: () => drawerButton("Done, handed over"),
+        target: () => riveraButton("Done, handed over"),
         reveal: openRivera,
         body: (
           <p>
@@ -453,8 +532,7 @@ export const chapters: Chapter[] = [
         target: rivera,
         body: (
           <p>
-            Rivera&apos;s order now says <b>PAID</b> and <b>DONE</b>, in the 6:50 block. Nothing is ever lost: every order stays on the board and in the
-            order history.
+            Rivera&apos;s order now says <b>PAID</b> and <b>DONE</b>, in the 6:50 block. A finished order stays on the board for the rest of the day, and every order, finished or cancelled, is kept in the order history.
           </p>
         ),
       },
@@ -513,11 +591,12 @@ export const chapters: Chapter[] = [
         target: () => shown(".board .block.after-now .online-toggle:not(.closed)"),
         body: (
           <p>
-            Every block has an <b>Online</b> button. Tap one, and online customers can no longer choose that time. Staff can still add orders to it.
+            Each block still to come has an <b>Online</b> button. Tap one, and online customers can no longer choose that time. Staff can still add orders to it.
           </p>
         ),
         note: () => count(".board .online-toggle.closed"),
         done: (before) => count(".board .online-toggle.closed") > (before as number),
+        leaves: "times",
       },
       {
         path: board,
@@ -530,6 +609,7 @@ export const chapters: Chapter[] = [
         ),
         note: () => count(".board .online-toggle.closed"),
         done: (before) => count(".board .online-toggle.closed") < (before as number),
+        restores: "times",
       },
       {
         path: board,
@@ -537,10 +617,11 @@ export const chapters: Chapter[] = [
         target: () => dayButton("Pause online orders") ?? dayButton("Online orders paused: turn back on"),
         body: (
           <p>
-            <b>Pause online orders</b> closes every time left today in one tap. The website tells customers to call instead.
+            <b>Pause online orders</b> closes every time left today in one tap. The website shows today as fully booked and offers customers the next day you are open.
           </p>
         ),
         done: () => dayButton("Online orders paused: turn back on") !== null,
+        leaves: "times",
       },
       {
         path: board,
@@ -552,6 +633,7 @@ export const chapters: Chapter[] = [
           </p>
         ),
         done: () => dayButton("Pause online orders") !== null,
+        restores: "times",
       },
     ],
   },
@@ -602,7 +684,7 @@ export const chapters: Chapter[] = [
         target: () => shown(".daybar"),
         body: (
           <p>
-            The arrows beside the date show tomorrow&apos;s orders, or last night&apos;s. <b>Jump to now</b> brings the board back to the current time.
+            The arrows beside the date show tomorrow&apos;s orders, or last night&apos;s. <b>Back to today</b> returns from another day, and <b>Jump to now</b> scrolls today&apos;s board to the current time.
           </p>
         ),
       },
@@ -619,8 +701,7 @@ export const chapters: Chapter[] = [
         target: () => shown(".page .jump"),
         body: (
           <p>
-            Everything you can change without calling anyone. Each box saves on its own, and these buttons jump to each box. Managers see the first five;
-            admins see them all.
+            Everything you can change without calling anyone. Each box saves on its own, and these buttons jump to each box. Employees can only mark things sold out, managers can change the first five boxes, and admins can change them all.
           </p>
         ),
       },
@@ -630,10 +711,11 @@ export const chapters: Chapter[] = [
         target: mushrooms,
         body: (
           <p>
-            Run out of mushrooms? Tick <b>Mushrooms</b>. It is saved at once, and customers ordering online can no longer choose it.
+            Run out of mushrooms? Tick <b>Mushrooms</b>. It is saved at once, and customers ordering online can no longer add mushrooms to a pie. A specialty pie is stopped by ticking the pie itself.
           </p>
         ),
         done: () => mushrooms()?.classList.contains("on") === true,
+        leaves: "mushrooms",
       },
       {
         path: "/staff/settings",
@@ -645,6 +727,7 @@ export const chapters: Chapter[] = [
           </p>
         ),
         done: () => mushrooms() !== null && !mushrooms()!.classList.contains("on"),
+        restores: "mushrooms",
       },
       {
         path: "/staff/settings",
@@ -658,8 +741,7 @@ export const chapters: Chapter[] = [
                 <b>Most pies</b>: a block is full at this number
               </li>
               <li>
-                <b>Share numbers until</b>: a block has five pickup numbers. Once all five are taken, two online orders may share one until the block holds
-                this many pies. The board then says SHARED, ASK NAME.
+                <b>Share numbers until</b>: a block has five pickup numbers, one for each minute. Once all five are taken, online orders start sharing a number, until the block holds about this many pies. The board marks those orders SHARED, ASK NAME.
               </li>
             </ul>
           </>
@@ -688,6 +770,7 @@ export const chapters: Chapter[] = [
           </p>
         ),
         done: () => fridayMost()?.value.trim() === "15" && piesSaved(),
+        leaves: "friday",
       },
       {
         path: "/staff/settings",
@@ -703,6 +786,7 @@ export const chapters: Chapter[] = [
           typeInto(fridayMost(), "20");
           window.setTimeout(() => press(shown("#pies .saverow .btn")), 150);
         },
+        restores: "friday",
       },
       {
         path: "/staff/settings",
@@ -710,7 +794,7 @@ export const chapters: Chapter[] = [
         target: () => shown("#lead"),
         body: (
           <p>
-            How soon a pie can be ready: the shortest wait for an online order by number of pies, and for orders taken at a table or the counter.
+            How soon a pie can be ready: the shortest wait for an online pickup, the wait for orders taken at a table or the counter, and how soon after opening and before closing the first and last pickup times are.
           </p>
         ),
       },
@@ -720,8 +804,7 @@ export const chapters: Chapter[] = [
         target: () => shown("#hours"),
         body: (
           <p>
-            The hours for each day of the week. The website and online ordering follow them. They are kept in step with the hours in Square, whichever
-            one you change.
+            The hours for each day of the week. The website and online ordering follow them. Once Square is connected they are kept in step with the hours in Square, whichever one you change.
           </p>
         ),
       },
@@ -767,10 +850,10 @@ export const chapters: Chapter[] = [
         setup: needDana,
         body: (
           <p>
-            A customer rings about an order. Type their name, phone number or order code. Try <Key>Whitman</Key>, then tap <b>Search</b>.
+            A customer calls about an order. Type their name, phone number, email or order code. Try <Key>Whitman</Key>, then tap <b>Search</b>.
           </p>
         ),
-        done: () => (shown(".daybar .day")?.textContent ?? "").startsWith("Search:") && shown(".orders-table") !== null,
+        done: () => (shown(".daybar .day")?.textContent ?? "").startsWith("Search:") && danaRow() !== null,
         auto: () => {
           typeInto(shown<HTMLInputElement>("#orders-q"), "Whitman");
           window.setTimeout(() => press(shown(".orders-search button")), 150);
@@ -780,7 +863,7 @@ export const chapters: Chapter[] = [
         path: "/staff/orders",
         title: "Open it",
         panel: true,
-        target: () => shown(".orders-table .linklike"),
+        target: () => danaRow() ?? shown(".orders-table .linklike"),
         body: <p>Tap the name to open the order.</p>,
         done: () => drawer() !== null,
       },
@@ -788,7 +871,7 @@ export const chapters: Chapter[] = [
         path: "/staff/orders",
         title: "Refunds and the record",
         target: () => shown(".drawer .extras") ?? drawer(),
-        reveal: () => press(shown(".orders-table .linklike")),
+        reveal: () => press(danaRow() ?? shown(".orders-table .linklike")),
         body: (
           <>
             <p>Here an admin can send money back to the customer&apos;s card: all of it, or part, such as one pie that was wrong.</p>
@@ -845,7 +928,7 @@ export const chapters: Chapter[] = [
         target: () => shown(".page .tiles") ?? shown(".page .card"),
         body: (
           <p>
-            Sales for today, the last week or month, or any dates you choose: orders, pies, money, tips, the rush by hour and the most ordered pies.
+            Sales for today, the last week or month, or any dates you choose: orders, pies, money, tips, the rush by hour and what was ordered most.
           </p>
         ),
       },
@@ -874,27 +957,29 @@ export const chapters: Chapter[] = [
       {
         path: "/staff/logins",
         title: "See what an employee sees",
-        target: () => shown<HTMLSelectElement>('.bar select[aria-label="See the site as"]'),
+        target: () => roleList(),
         body: (
           <p>
             This list lets an admin look at the site as a manager or an employee would. Choose <b>Employee</b>.
           </p>
         ),
-        done: () => shown<HTMLSelectElement>('.bar select[aria-label="See the site as"]')?.value === "employee",
-        auto: () => choose(shown<HTMLSelectElement>('.bar select[aria-label="See the site as"]'), "employee"),
+        done: () => roleList()?.value === "employee",
+        auto: () => choose(roleList(), "employee"),
+        leaves: "employee",
       },
       {
         path: "/staff/logins",
         title: "Fewer screens",
-        target: () => shown<HTMLSelectElement>('.bar select[aria-label="See the site as"]'),
+        target: () => roleList(),
         body: (
           <p>
-            An employee has the board, orders, settings they can read but not change, and emails. Reports, table codes and logins are gone, and this
+            An employee has the board, orders, emails, and Settings, where they can mark things sold out and nothing else. Reports, table codes and logins are gone, and this
             screen says so. Choose <b>Admin</b> to come back.
           </p>
         ),
-        done: () => shown<HTMLSelectElement>('.bar select[aria-label="See the site as"]')?.value === "admin",
-        auto: () => choose(shown<HTMLSelectElement>('.bar select[aria-label="See the site as"]'), "admin"),
+        done: () => roleList()?.value === "admin",
+        auto: () => choose(roleList(), "admin"),
+        restores: "employee",
       },
       {
         path: "/staff/practice",
@@ -903,7 +988,7 @@ export const chapters: Chapter[] = [
         body: (
           <p>
             This screen exists only on the practice site. Start a busy Friday, let the pretend kitchen run or do it all yourself, speed the clock up, and
-            wipe everything when you are done.
+            wipe the pretend orders when you are done.
           </p>
         ),
       },
@@ -924,9 +1009,9 @@ export const chapters: Chapter[] = [
                 Open the website&apos;s order page
               </a>
             </p>
-            <p>It opens beside this one. Build a pie, choose a time and pay with the practice card:</p>
+            <p>It opens beside this one. Build a pie, choose a time today and pay with the practice card:</p>
             <p>
-              <Key>4111 1111 1111 1111</Key>, any later date, <Key>111</Key>, any ZIP code.
+              <Key>4111 1111 1111 1111</Key>, any date still to come, <Key>111</Key>, any five-digit ZIP code.
             </p>
             <p>Then come back here: your order will be on the board, marked OL and PAID.</p>
           </>

@@ -17,8 +17,9 @@ import { parseOrder } from "@/lib/shorthand";
 import { RESTAURANT_TIME_ZONE } from "@/lib/time";
 import { now as clockNow, setPretendTime } from "./clock";
 import type { Db, Sql, Tx } from "./db";
-import { boardLines, closedBlocksOn, TABLES } from "./orders";
-import { newCode } from "./passwords";
+import { confirmationEmail, saveEmail } from "./emails";
+import { boardLines, closedBlocksOn, logActivity, TABLES } from "./orders";
+import { hashToken, newCode } from "./passwords";
 import { getSettings, updateSettings } from "./settings";
 
 export type Scenario = "busy" | "steady" | "quiet";
@@ -346,7 +347,7 @@ export async function startPracticeNight(sql: Sql, input: StartInput): Promise<v
  * twenty minutes' time. The tour uses it to show what an online order looks
  * like on the board. Returns false when there is no room left today.
  */
-export async function sendPracticeOnlineOrder(sql: Sql): Promise<boolean> {
+export async function sendPracticeOnlineOrder(sql: Sql, origin = ""): Promise<boolean> {
   const [clock] = await sql<{ enabled: boolean }[]>`select enabled from practice_clock`;
   if (!clock?.enabled) return false;
   const current = await clockNow(sql);
@@ -362,13 +363,14 @@ export async function sendPracticeOnlineOrder(sql: Sql): Promise<boolean> {
     pies,
     entries,
     settings: timingFor(settings, current.date),
-    closedBlocks: [],
+    closedBlocks: await closedBlocksOn(sql, current.date),
     lastBlock: window.lastBlock,
   });
   if (!assigned) return false;
+  const id = randomUUID();
   await insertGenerated(sql, current.date, [
     {
-      id: randomUUID(),
+      id,
       kind: "pickup",
       source: "online",
       time: assigned.time,
@@ -383,6 +385,31 @@ export async function sendPracticeOnlineOrder(sql: Sql): Promise<boolean> {
       placed: current.minutes,
     },
   ]);
+  // Like a real online order it has an email address, a private link, a confirmation email and a line in its record,
+  // so the Emails screen and the order's history have something to show.
+  const email = "dana.whitman@example.com";
+  const token = newCode(24);
+  const [row] = await sql<{ code: string; total_cents: number }[]>`
+    update orders set email = ${email}, manage_token_hash = ${hashToken(token)} where id = ${id} returning code, total_cents`;
+  const message = confirmationEmail(
+    {
+      id,
+      code: row.code,
+      date: current.date,
+      time: assigned.time,
+      name: "Dana Whitman",
+      email,
+      items,
+      subtotal: row.total_cents,
+      tip: 0,
+      total: row.total_cents,
+      kind: "pickup",
+      manageUrl: `${origin}/order/${row.code}?k=${token}`,
+    },
+    settings.cancelCutoffMinutes,
+  );
+  await saveEmail(sql, { to: email, ...message, orderId: id });
+  await logActivity(sql, "customer Dana Whitman", "placed an online order", id);
   return true;
 }
 

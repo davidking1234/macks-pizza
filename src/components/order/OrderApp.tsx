@@ -45,6 +45,28 @@ export interface Shop {
   customer: CustomerInfo | null;
 }
 
+/**
+ * What the server already knew when it built the page (see `getOrderStart`),
+ * so the menu can be on screen before the browser has asked anything.
+ */
+export interface ShopStart {
+  practice: boolean;
+  onlineOrdering: boolean;
+  closedMessage?: string;
+  maxPies: number;
+  soldOut: string[];
+}
+
+/** The part of `Shop` the menu and the pie builder need. Checkout waits for the whole of it. */
+type ShopLook = Pick<Shop, "practice" | "open" | "closedMessage" | "maxPies" | "soldOut" | "payOnPhone"> & {
+  /** `undefined` until the server has said who is signed in. */
+  customer?: CustomerInfo | null;
+};
+
+function lookFrom(start: ShopStart): ShopLook {
+  return { practice: start.practice, open: start.onlineOrdering, closedMessage: start.closedMessage, maxPies: start.maxPies, soldOut: start.soldOut, payOnPhone: true };
+}
+
 async function loadShop(where: OrderWhere): Promise<Shop> {
   const kind = where.kind;
   if (kind === "pickup") {
@@ -88,16 +110,30 @@ const titles: Record<OrderWhere["kind"], string> = {
   walkIn: "Order at the Counter",
 };
 
-export default function OrderApp({ where }: { where: OrderWhere }) {
+export default function OrderApp({ where, start }: { where: OrderWhere; start?: ShopStart }) {
   const root = useRef<HTMLDivElement>(null);
   return (
     <div ref={root}>
-      <OrderSteps where={where} root={root} />
+      <OrderSteps where={where} start={start} root={root} />
     </div>
   );
 }
 
-function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDivElement | null> }) {
+const nothing = () => {};
+
+/**
+ * The pickup order page as the server sends it: the menu itself, so a slow
+ * phone shows it at once. It looks the same as the real page with an empty
+ * cart, which takes over as soon as the browser is ready.
+ */
+export function OrderFirstLook({ start }: { start: ShopStart }) {
+  const where: OrderWhere = { kind: "pickup" };
+  const look = lookFrom(start);
+  if (!look.open) return <ClosedView kind="pickup" message={look.closedMessage} />;
+  return <MenuView where={where} look={look} lines={[]} again={null} added="" blocked={false} onLines={nothing} onPie={nothing} onSlice={nothing} onEdit={nothing} onCheckout={nothing} />;
+}
+
+function OrderSteps({ where, start, root }: { where: OrderWhere; start?: ShopStart; root: RefObject<HTMLDivElement | null> }) {
   const kind = where.kind;
   const table = where.kind === "dineIn" ? where.table : undefined;
   const pickup = kind === "pickup";
@@ -173,43 +209,14 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
       </OrderPage>
     );
   }
-  if (!shop || lines === null) return <Loading />;
+  // Until the server answers, the menu is drawn from what it knew when it built the page.
+  const look: ShopLook | null = shop ?? (start ? lookFrom(start) : null);
+  if (!look) return <Loading />;
+  if (!look.open) return <ClosedView kind={kind} message={look.closedMessage} />;
+  // The cart is in the browser, so wherever this is drawn first it is not known yet: show the menu with nothing in it.
+  if (lines === null) return start && view === "menu" ? <OrderFirstLook start={start} /> : <Loading />;
 
-  if (!shop.open) {
-    return (
-      <OrderPage narrow>
-        <PageTitle>{titles[kind]}</PageTitle>
-        <Notice tone="warning" className="mt-6 text-lg">
-          <p className="font-bold">
-            {shop.closedMessage || (pickup ? "Online ordering is off right now." : "Ordering by phone is not available right now.")}
-          </p>
-          {pickup ? (
-            <p className="mt-2">
-              To order, please call us at{" "}
-              <a href={site.phone.href} className="whitespace-nowrap underline">
-                {site.phone.display}
-              </a>
-              .
-            </p>
-          ) : (
-            // Most of the reasons already say to order with staff.
-            !/staff/i.test(shop.closedMessage ?? "") && <p className="mt-2">Please order with our staff.</p>
-          )}
-        </Notice>
-        <p className="mt-6">
-          <Link href="/menu" className={linkClass}>
-            See our menu
-          </Link>
-        </p>
-      </OrderPage>
-    );
-  }
-
-  const pies = cartPies(lines);
-  const count = cartCount(lines);
-  const total = cartTotal(lines);
-  const piesFull = shop.maxPies !== null && pies >= shop.maxPies;
-  const firstSize = sizes.find((size) => !shop.soldOut.includes(size.id))?.id ?? "large";
+  const firstSize = sizes.find((size) => !look.soldOut.includes(size.id))?.id ?? "large";
 
   function startPie(style: StyleId | "halves") {
     const blank = newPie(firstSize);
@@ -260,13 +267,13 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
 
   if (view === "pie") {
     const pieDraft = draft && "pie" in draft ? draft : null;
-    const room = shop.maxPies === null ? null : shop.maxPies - cartPies(lines, pieDraft?.lineId);
+    const room = look.maxPies === null ? null : look.maxPies - cartPies(lines, pieDraft?.lineId);
     if (room !== null && room < 1) {
       return (
         <OrderPage narrow>
           <PageTitle>Build your pie</PageTitle>
           <Notice className="mt-6">
-            Your order has {shop.maxPies} pies, the most we take in one online order. For a bigger order please call{" "}
+            Your order has {look.maxPies} pies, the most we take in one online order. For a bigger order please call{" "}
             <a href={site.phone.href} className="whitespace-nowrap underline">
               {site.phone.display}
             </a>
@@ -283,7 +290,7 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
         key={pieDraft?.lineId ?? "new"}
         initial={pieDraft?.pie ?? newPie(firstSize)}
         editing={Boolean(pieDraft?.lineId)}
-        soldOut={shop.soldOut}
+        soldOut={look.soldOut}
         room={room}
         onSave={save}
         onCancel={goBack}
@@ -298,7 +305,7 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
         key={sliceDraft?.lineId ?? "new"}
         initial={sliceDraft?.slice ?? { type: "slice", quantity: 1, toppings: [], notes: [] }}
         editing={Boolean(sliceDraft?.lineId)}
-        soldOut={shop.soldOut}
+        soldOut={look.soldOut}
         onSave={save}
         onCancel={goBack}
       />
@@ -306,6 +313,8 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
   }
 
   if (view === "checkout") {
+    // Paying needs everything the server knows now, not what it knew when the page was built.
+    if (!shop) return <Loading />;
     return (
       <Checkout
         where={where}
@@ -322,8 +331,87 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
     );
   }
 
-  const blocked = cartProblem(lines, mode, shop.soldOut, shop.maxPies);
+  const blocked = Boolean(cartProblem(lines, mode, look.soldOut, look.maxPies));
+  return (
+    <MenuView
+      where={where}
+      look={look}
+      lines={lines}
+      again={again}
+      added={added}
+      blocked={blocked}
+      onLines={setLines}
+      onPie={startPie}
+      onSlice={startSlice}
+      onEdit={edit}
+      onCheckout={() => show("checkout")}
+    />
+  );
+}
 
+function ClosedView({ kind, message }: { kind: OrderWhere["kind"]; message?: string }) {
+  const pickup = kind === "pickup";
+  return (
+    <OrderPage narrow>
+      <PageTitle>{titles[kind]}</PageTitle>
+      <Notice tone="warning" className="mt-6 text-lg">
+        <p className="font-bold">{message || (pickup ? "Online ordering is off right now." : "Ordering by phone is not available right now.")}</p>
+        {pickup ? (
+          <p className="mt-2">
+            To order, please call us at{" "}
+            <a href={site.phone.href} className="whitespace-nowrap underline">
+              {site.phone.display}
+            </a>
+            .
+          </p>
+        ) : (
+          // Most of the reasons already say to order with staff.
+          !/staff/i.test(message ?? "") && <p className="mt-2">Please order with our staff.</p>
+        )}
+      </Notice>
+      <p className="mt-6">
+        <Link href="/menu" className={linkClass}>
+          See our menu
+        </Link>
+      </p>
+    </OrderPage>
+  );
+}
+
+/** The menu with the order beside it (or, on a phone, a bar along the bottom). */
+function MenuView({
+  where,
+  look,
+  lines,
+  again,
+  added,
+  blocked,
+  onLines,
+  onPie,
+  onSlice,
+  onEdit,
+  onCheckout,
+}: {
+  where: OrderWhere;
+  look: ShopLook;
+  lines: CartLine[];
+  again: string | null;
+  /** Said aloud by screen readers after something goes in the order. */
+  added: string;
+  /** True when something in the order stops it being placed. */
+  blocked: boolean;
+  onLines: (lines: CartLine[]) => void;
+  onPie: (style: StyleId | "halves") => void;
+  onSlice: () => void;
+  onEdit: (line: CartLine) => void;
+  onCheckout: () => void;
+}) {
+  const kind = where.kind;
+  const mode = kind === "pickup" ? "pickup" : "inPerson";
+  const pies = cartPies(lines);
+  const count = cartCount(lines);
+  const total = cartTotal(lines);
+  const piesFull = look.maxPies !== null && pies >= look.maxPies;
   return (
     <OrderPage>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
@@ -333,17 +421,18 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
             {where.kind === "pickup" && <>Collect from {site.address.street}. Pay by card when you order.</>}
             {where.kind === "dineIn" && (
               <>
-                You are at <strong>{tableName(where.table)}</strong>. {shop.payOnPhone ? "Pay by card when you order." : "Order here and pay your server."}
+                You are at <strong>{tableName(where.table)}</strong>. {look.payOnPhone ? "Pay by card when you order." : "Order here and pay your server."}
               </>
             )}
             {where.kind === "walkIn" && <>To take away. Pay by card when you order.</>}
           </p>
         </div>
-        <Link href="/account" className={`${linkClass} mt-2 whitespace-nowrap`}>
-          {shop.customer ? "My account" : "Sign in"}
+        {/* Who is signed in is not known until the server answers: the link keeps its place meanwhile. */}
+        <Link href="/account" className={`${linkClass} mt-2 whitespace-nowrap ${look.customer === undefined ? "invisible" : ""}`}>
+          {look.customer ? "My account" : "Sign in"}
         </Link>
       </div>
-      {shop.practice && <p className="mt-3 text-base italic text-charcoal/75">Practice site: orders and payments here are pretend.</p>}
+      {look.practice && <p className="mt-3 text-base italic text-charcoal/75">Practice site: orders and payments here are pretend.</p>}
       {again && lines.length > 0 && (
         <Notice tone="good" className="mt-4">
           {again === "some"
@@ -353,16 +442,7 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
       )}
 
       <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_23rem]">
-        <OrderMenu
-          mode={mode}
-          soldOut={shop.soldOut}
-          lines={lines}
-          piesFull={piesFull}
-          maxPies={shop.maxPies}
-          onChange={setLines}
-          onPie={startPie}
-          onSlice={startSlice}
-        />
+        <OrderMenu mode={mode} soldOut={look.soldOut} lines={lines} piesFull={piesFull} maxPies={look.maxPies} onChange={onLines} onPie={onPie} onSlice={onSlice} />
 
         <aside className="hidden lg:block" aria-label="Your order">
           <div className="sticky top-4">
@@ -373,13 +453,13 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
               ) : (
                 <>
                   <div className="mt-3 max-h-[55vh] overflow-y-auto pr-1">
-                    <CartLines lines={lines} mode={mode} soldOut={shop.soldOut} maxPies={shop.maxPies} onChange={setLines} onEdit={edit} />
+                    <CartLines lines={lines} mode={mode} soldOut={look.soldOut} maxPies={look.maxPies} onChange={onLines} onEdit={onEdit} />
                   </div>
                   <p className="mt-3 flex items-baseline justify-between border-t border-navy/20 pt-3 text-xl font-bold text-navy">
                     <span className="font-heading">Total</span>
                     <Money cents={total} />
                   </p>
-                  <Button className="mt-3 w-full" disabled={Boolean(blocked)} onClick={() => show("checkout")}>
+                  <Button className="mt-3 w-full" disabled={blocked} onClick={onCheckout}>
                     Checkout
                   </Button>
                 </>
@@ -394,7 +474,7 @@ function OrderSteps({ where, root }: { where: OrderWhere; root: RefObject<HTMLDi
       </p>
       {count > 0 && (
         <div className="sticky bottom-0 z-10 -mx-4 mt-8 border-t border-navy/20 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
-          <Button className="w-full justify-between" onClick={() => show("checkout")}>
+          <Button className="w-full justify-between" onClick={onCheckout}>
             <span>
               Review order <span className="font-heading tabular-nums">({count})</span>
             </span>

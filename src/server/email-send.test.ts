@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { Sql } from "./db";
 import { sendWaitingEmails } from "./email-send";
 import { saveEmail } from "./emails";
-import { closeTestDb, testDb } from "./testing";
+import { sendPracticeOnlineOrder, startPracticeNight } from "./simulator";
+import { at, closeTestDb, FRIDAY, testDb } from "./testing";
 
 let sql: Sql;
 
@@ -80,6 +81,16 @@ describe("sending emails", () => {
     await saveEmail(sql, email);
     await sendWaitingEmails(sql);
     expect(sent[1].body.subject).toBe("Your Mack's Pizza order");
+  });
+
+  it("never sends the emails of orders the practice night made up", async () => {
+    const sent = service();
+    await sql`update practice_clock set enabled = true`;
+    await startPracticeNight(sql, { scenario: "quiet", date: FRIDAY, minutes: at(18, 15), autoOrders: false, autoKitchen: false });
+    expect(await sendPracticeOnlineOrder(sql)).toBe(true);
+    expect((await sql`select 1 from emails`).length).toBe(1);
+    expect(await sendWaitingEmails(sql)).toBe(0);
+    expect(sent).toHaveLength(0);
   });
 
   it("tries a failed email three times, then leaves it for staff to see", async () => {

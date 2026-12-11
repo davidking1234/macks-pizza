@@ -12,7 +12,7 @@ import { blockOf, boardBlocks, boardCounts, orderFinished, type BoardDay, type B
 import type { PieStage } from "@/lib/order";
 import { formatTime } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
-import { parseOrder } from "@/lib/shorthand";
+import { entryLines, parseOrder } from "@/lib/shorthand";
 import { addDays, formatClock, formatDay } from "@/lib/time";
 import OrderDrawer from "./OrderDrawer";
 import { keepSeen, lastSeen } from "./seen";
@@ -231,7 +231,7 @@ export default function Board() {
 
   const preview = useMemo(() => {
     if (text.trim() === "") return null;
-    return parseOrder(text.split(/\s+\/\s+/).join("\n"));
+    return parseOrder(entryLines(text));
   }, [text]);
 
   async function add(event: FormEvent) {

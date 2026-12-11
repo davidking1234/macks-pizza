@@ -59,6 +59,8 @@ export async function sendWaitingEmails(sql: Sql, limit = 10): Promise<number> {
     where id in (
       select id from emails
       where sent_at is null and attempts < ${MAX_ATTEMPTS} and created_at > now() - interval '1 day'
+        -- An order the practice night made up has a made-up customer: its emails are only ever read on screen.
+        and not exists (select 1 from orders o where o.id = emails.order_id and o.note = 'practice')
       order by created_at limit ${limit} for update skip locked)
     returning id, to_email, subject, body_text`;
   if (claimed.length === 0) return 0;

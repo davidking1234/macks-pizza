@@ -270,6 +270,54 @@ test("the tour can be left, picked up again and started at any chapter", async (
   await call(page.request, "/api/practice", { action: "reset" });
 });
 
+test("skipping or leaving halfway puts back what the tour changed", async ({ page }) => {
+  await signInShared(page);
+  await page.getByRole("button", { name: /Go straight to the board/ }).click();
+  const nav = page.getByRole("navigation", { name: "Staff screens" });
+  const skip = () => tourCard(page).getByRole("button", { name: "Skip" }).click();
+  const leave = () => tourCard(page).getByRole("button", { name: "Leave the tour" }).click();
+
+  await nav.getByRole("link", { name: "Tour" }).click();
+  await page.getByRole("button", { name: "Start chapter 5: Online orders" }).click();
+  await goTo(page, "Order board");
+  await onStep(page, "Hear them arrive");
+  await skip();
+  await onStep(page, "Here comes one");
+  await skip();
+  await read(page, "An online order");
+
+  // One time is closed, and the step that opens it again is skipped: the tour opens it.
+  await onStep(page, "Close one busy time");
+  await page.locator(".board .block.after-now .online-toggle:not(.closed)").first().click();
+  await onStep(page, "Open it again");
+  await expect(page.locator(".board .online-toggle.closed")).toHaveCount(1);
+  await skip();
+  await expect(page.locator(".board .online-toggle.closed")).toHaveCount(0);
+
+  // Online ordering is paused and the person walks away: it is switched back on.
+  await onStep(page, "Slammed? Pause everything");
+  await page.getByRole("button", { name: "Pause online orders" }).click();
+  await onStep(page, "Turn it back on");
+  await leave();
+  await expect(page.getByRole("button", { name: "Pause online orders" })).toBeVisible();
+  await expect(page.locator(".board .online-toggle.closed")).toHaveCount(0);
+
+  // The same for something marked sold out.
+  await nav.getByRole("link", { name: "Tour" }).click();
+  await page.getByRole("button", { name: "Start chapter 7: Settings" }).click();
+  await goTo(page, "Settings");
+  await read(page, "Settings");
+  await onStep(page, "Sold out today");
+  await page.locator("#sold-out .tick", { hasText: /^Mushrooms$/ }).click();
+  await onStep(page, "Back in stock");
+  const soldOut = async () => (await call<{ settings: { soldOut: string[] } }>(page.request, "/api/staff/settings")).settings.soldOut;
+  await expect.poll(soldOut).toContain("Mushrooms");
+  await leave();
+  await expect.poll(soldOut).not.toContain("Mushrooms");
+
+  await call(page.request, "/api/practice", { action: "reset" });
+});
+
 test("someone who skips the tour can start a busy Friday straight from the welcome", async ({ page }) => {
   await signInShared(page);
   await page.getByRole("button", { name: /Start a busy Friday night/ }).click();

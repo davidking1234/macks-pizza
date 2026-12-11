@@ -157,7 +157,11 @@ test("both pies come out and the order is finished", async () => {
 });
 
 test("staff type a phone order in shorthand and it joins the board", async () => {
-  await board.getByLabel("Type an order in shorthand").fill("P 1/2 pep / Mp ga 715 Zielinski");
+  const entry = board.getByLabel("Type an order in shorthand");
+  // Typed in a hurry with no spaces round the slash, it is still two pies, and a half stays a half.
+  await entry.fill("P 1/2 pep/P mush 715 Zielinski");
+  await expect(board.locator(".preview")).toContainText("2 items");
+  await entry.fill("P 1/2 pep / Mp ga 715 Zielinski");
   await expect(board.locator(".preview")).toContainText("Zielinski");
   await board.getByRole("button", { name: "Add" }).click();
   const order = orderOnBoard("Zielinski");

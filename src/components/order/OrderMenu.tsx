@@ -45,7 +45,8 @@ function SizePrices({ price, className = "" }: { price: PriceBySize; className?:
     <span className={`font-heading text-base tabular-nums text-navy ${className}`}>
       {sizes.map((size, index) => (
         <span key={size.id}>
-          {index > 0 && " · "}
+          {/* The heading face draws its dot tight against the words, so it is given a little room. */}
+          {index > 0 && <span className="mx-1"> · </span>}
           <span className="whitespace-nowrap">
             {size.id === "large" ? "Large" : size.name} {formatMoney(price[size.id])}
           </span>

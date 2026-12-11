@@ -18,7 +18,7 @@ import {
 } from "@/lib/pickup-times";
 import { priceItem } from "@/lib/pricing";
 import { hoursOn, pickupWindow, timingFor, type Settings } from "@/lib/settings";
-import { parseOrder, toShorthand } from "@/lib/shorthand";
+import { entryLines, parseOrder, toShorthand } from "@/lib/shorthand";
 import { TABLES } from "@/lib/tables";
 import { addDays, daysBetween, isDay, restaurantTime } from "@/lib/time";
 import { cleanEmail, cleanName, cleanPhone } from "./auth";
@@ -898,15 +898,6 @@ export interface Actor {
   name: string;
   id?: string;
   role: "employee" | "manager" | "admin";
-}
-
-/** The entry box takes one line with " / " between pies, or several lines. */
-export function entryLines(text: string): string {
-  return text
-    .split(/\r?\n|\s+\/\s+/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .join("\n");
 }
 
 interface StaffOrderFields {
