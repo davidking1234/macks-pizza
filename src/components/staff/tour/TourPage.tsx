@@ -121,6 +121,21 @@ export default function TourPage() {
     }
   }
 
+  async function carryOn() {
+    const place = tour.paused;
+    if (!place) return;
+    setBusy(place.chapter);
+    setProblem("");
+    try {
+      await tour.resume();
+      router.push(chapters[place.chapter].steps[place.step].path);
+    } catch (error) {
+      setProblem(problemMessage(error));
+    } finally {
+      setBusy(-1);
+    }
+  }
+
   if (!staff.practice) {
     return (
       <StaffFrame>
@@ -145,8 +160,8 @@ export default function TourPage() {
           <div className="card">
             <h2>The tour</h2>
             <p className="help">
-              About ten minutes, hands on. It sets the practice site to a pretend Friday at 6:15 PM, points at the real buttons and waits while you use
-              them. You can skip any step, go back, or leave and pick it up later.
+              About twenty minutes, hands on, or a chapter at a time. It sets the practice site to a pretend Friday at 6:15 PM, points at the real
+              buttons and waits while you use them. You can skip any step, go back, or leave and pick it up later.
             </p>
             {problem && (
               <p className="error" role="alert">
@@ -154,9 +169,14 @@ export default function TourPage() {
               </p>
             )}
             <div className="actions">
-              <button type="button" className="btn primary" disabled={busy >= 0} onClick={() => void begin(0, true)}>
+              <button type="button" className={`btn${!tour.place && tour.paused ? "" : " primary"}`} disabled={busy >= 0} onClick={() => void begin(0, true)}>
                 {busy === 0 ? "Setting up a pretend Friday night…" : done > 0 || tour.place ? "Start again from the beginning" : "Start the tour"}
               </button>
+              {!tour.place && tour.paused && (
+                <button type="button" className="btn primary" disabled={busy >= 0} onClick={() => void carryOn()}>
+                  Carry on where you left off (chapter {tour.paused.chapter + 1})
+                </button>
+              )}
               {tour.place && (
                 <span className="muted">
                   You are part-way through chapter {tour.place.chapter + 1}. The tour card is on the screen it belongs to:{" "}
@@ -171,7 +191,8 @@ export default function TourPage() {
             <p className="help">
               {done === 0 ? "Each chapter stands on its own." : `You have finished ${done} of ${chapters.length} on this device.`} Starting the first chapter
               clears the pretend Friday and makes a new one. The others carry on with the evening as it is, or make a new one if the practice site has
-              been moved off it.
+              been moved off it. If someone else is in the middle of the tour, you join their evening with customers of your own, so neither of you
+              loses anything.
             </p>
             <ol className="chapters">
               {chapters.map((chapter, index) => (

@@ -398,22 +398,34 @@ Services:
   the place in the browser (`localStorage`, key `macks.tour`), `dom.ts`
   finds and presses the real buttons. It blocks nothing: the person uses
   the real screens underneath. It runs on a stopped pretend Friday
-  (2027-07-09, 6:15 PM, "steady") and follows two orders nobody else on a
-  practice night has: a phone order for "Rivera" and an online one for
-  "Dana Whitman" (`sendPracticeOnlineOrder` in `src/server/simulator.ts`,
-  the `onlineOrder` practice action; it has a confirmation email and a
-  record like a real online order, so the Emails and Orders steps have
-  something to show). The steps find things by class names
-  and button words, so after renaming a button or changing a screen, run
-  `npx playwright test e2e/tour.spec.ts`: it takes the whole tour by hand
-  and fails where a step no longer notices or the card covers the button.
-  When a screen gains something staff must know, add a step. A step that
-  changes the practice site for a later step to put back (a closed pickup
-  time, paused ordering, mushrooms sold out, Friday's limit, the employee
-  view) says so with `leaves`, and the step that puts it back with
-  `restores`: the tour then puts it back itself (`putBack`) when that step
-  is skipped or the person leaves in between, so nobody else finds the
-  practice site with online ordering switched off.
+  (2027-07-09, 6:15 PM, "steady") and follows two made-up customers: one
+  who phones and one who orders online (`sendPracticeOnlineOrder` in
+  `src/server/simulator.ts`, the `onlineOrder` practice action; that order
+  has a confirmation email and a record like a real one, so the Emails and
+  Orders steps have something to show).
+  - Everyone shares the one practice site, so a tour takes its customers
+    from `casts` in `src/lib/tour-cast.ts` (Rivera and Dana Whitman first).
+    Starting the tour clears the evening only when nobody else's tour is
+    under way on it (set up in the last two hours, with another pair's
+    orders on the board); otherwise it joins that evening under the next
+    pair nobody has used. `start` in `Tour.tsx` decides. Never give a cast
+    a surname from `LAST_NAMES` in the simulator.
+  - Leaving the tour keeps the place (`paused`), and the welcome choice and
+    the Tour screen offer to carry on from it.
+  - A step that changes the practice site for a later step to put back (a
+    closed pickup time, paused ordering, mushrooms sold out, Friday's
+    limit, the employee view) says so with `leaves`, and the step that puts
+    it back with `restores`: the tour then puts it back itself (`putBack`)
+    when that step is skipped or the person leaves in between, so nobody
+    else finds the practice site with online ordering switched off.
+  - A step about an order's panel has `reveal`: the tour opens the panel
+    once if it is not open, and if the person then closes it the card
+    offers a button rather than opening it over and over.
+  - The steps find things by class names and button words, so after
+    renaming a button or changing a screen, run
+    `npx playwright test e2e/tour.spec.ts`: it takes the whole tour by hand
+    and fails where a step no longer notices or the card covers the button.
+    When a screen gains something staff must know, add a step.
 
 ## Still to do
 

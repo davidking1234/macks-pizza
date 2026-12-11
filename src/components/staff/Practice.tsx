@@ -181,7 +181,7 @@ export default function Practice() {
                     Made-up customers order online, phone in and sit down, as on a real night.
                   </Switch>
                   <Switch checked={sim.autoKitchen} onChange={(value) => flip({ action: "update", autoKitchen: value }, (before) => ({ ...before, sim: before.sim && { ...before.sim, autoKitchen: value } }))} title="The kitchen stamps pies by itself">
-                    Turn this off to practise stamping pies IN and OUT yourself.
+                    Turn this off to practice stamping pies IN and OUT yourself.
                   </Switch>
                 </div>
               )}
@@ -254,7 +254,7 @@ export default function Practice() {
               Made-up customers keep ordering as the night goes on.
             </Switch>
             <Switch checked={autoKitchen} onChange={setAutoKitchen} title="The kitchen stamps pies by itself">
-              Turn this off to practise stamping pies IN and OUT yourself.
+              Turn this off to practice stamping pies IN and OUT yourself.
             </Switch>
             <button className="btn primary" disabled={busy} style={{ marginTop: 8 }}>
               {busy ? "Working…" : "Start the practice night"}

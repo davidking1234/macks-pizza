@@ -13,10 +13,11 @@
  */
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, problemMessage } from "@/lib/api";
+import { casts, type Cast } from "@/lib/tour-cast";
 import { forgetSeen } from "../seen";
-import { chapters, everyLeft, putBack, screenNames, stepTotal, TOUR_DATE, TOUR_MINUTES, type Left, type Step } from "./chapters";
+import { castsInUse, chapters, everyLeft, putBack, screenNames, setCast, stepTotal, TOUR_DATE, TOUR_MINUTES, type Left, type Step } from "./chapters";
 import { isShown, nudgeBoard, press, shown, withText } from "./dom";
 
 interface Place {
@@ -30,6 +31,10 @@ interface Kept {
   finished: string[];
   /** What the tour has changed on the practice site and not yet put back. */
   left: Left[];
+  /** The made-up customers this tour follows. */
+  cast: Cast | null;
+  /** Where a tour that was left had got to, so it can be picked up again. */
+  paused: Place | null;
 }
 
 export interface TourControls {
@@ -37,13 +42,36 @@ export interface TourControls {
   available: boolean;
   place: Place | null;
   finished: string[];
-  /** Starts at a chapter. The first chapter always begins a fresh pretend night. */
+  /** Where a tour that was left had got to. */
+  paused: Place | null;
+  /**
+   * Starts at a chapter. The first chapter begins a fresh pretend night, unless
+   * someone else is in the middle of a tour: then it joins their evening with
+   * customers of its own.
+   */
   start: (chapter?: number, fresh?: boolean) => Promise<void>;
+  /** Leaves the tour, remembering the place. */
   stop: () => void;
+  /** Picks a left tour up where it was. */
+  resume: () => Promise<void>;
+  /** Starts a busy Friday with no tour, and says what it is. */
+  busyFriday: () => Promise<void>;
 }
 
 const KEY = "macks.tour";
-const none: TourControls = { available: false, place: null, finished: [], start: async () => {}, stop: () => {} };
+const none: TourControls = {
+  available: false,
+  place: null,
+  finished: [],
+  paused: null,
+  start: async () => {},
+  stop: () => {},
+  resume: async () => {},
+  busyFriday: async () => {},
+};
+const nothingKept: Kept = { place: null, finished: [], left: [], cast: null, paused: null };
+/** A pretend evening set up longer ago than this is taken to be left over, not in use. */
+const IN_USE_MINUTES = 120;
 const TourContext = createContext<TourControls>(none);
 
 export function useTour(): TourControls {
@@ -53,14 +81,16 @@ export function useTour(): TourControls {
 function readKept(): Kept {
   try {
     const kept = JSON.parse(window.localStorage.getItem(KEY) ?? "null") as Kept | null;
-    const place = kept?.place && chapters[kept.place.chapter]?.steps[kept.place.step] ? kept.place : null;
+    const real = (place: Place | null | undefined) => (place && chapters[place.chapter]?.steps[place.step] ? { chapter: place.chapter, step: place.step } : null);
     return {
-      place,
+      place: real(kept?.place),
+      paused: real(kept?.paused),
+      cast: casts.find((one) => one.phone === kept?.cast?.phone) ?? null,
       finished: Array.isArray(kept?.finished) ? kept.finished.filter((id) => typeof id === "string") : [],
       left: Array.isArray(kept?.left) ? everyLeft.filter((what) => kept.left.includes(what)) : [],
     };
   } catch {
-    return { place: null, finished: [], left: [] };
+    return nothingKept;
   }
 }
 
@@ -71,6 +101,7 @@ function putBackAll(left: Left[]): void {
 
 interface PracticeLook {
   sim: unknown;
+  nightAgeMinutes?: number | null;
   now: { date: string; pretend: boolean; running: boolean };
 }
 
@@ -89,18 +120,24 @@ export async function startBusyFriday(): Promise<void> {
   nudgeBoard();
 }
 
-/** True when the practice site is already on a stopped pretend evening the tour can carry on with. */
-async function onTourNight(): Promise<boolean> {
+/** Whether the practice site is already on a stopped pretend evening the tour can carry on with, and how long ago it was set up. */
+async function tourNight(): Promise<{ on: boolean; age: number }> {
   const look = await api<PracticeLook>("/api/practice");
-  return look.now.pretend && !look.now.running && look.now.date === TOUR_DATE;
+  return { on: look.now.pretend && !look.now.running && look.now.date === TOUR_DATE, age: look.nightAgeMinutes ?? 0 };
 }
 
 export function TourProvider({ practice, children }: { practice: boolean; children: ReactNode }) {
   // The staff screens are only ever drawn in the browser, after the sign-in check, so this can be read at once.
-  const [kept, setKept] = useState<Kept>(() => (practice ? readKept() : { place: null, finished: [], left: [] }));
-  const [ended, setEnded] = useState(false);
+  const [kept, setKept] = useState<Kept>(() => {
+    const found = practice ? readKept() : nothingKept;
+    setCast(found.cast);
+    return found;
+  });
+  const [ended, setEnded] = useState<"" | "whole" | "part">("");
+  const [rush, setRush] = useState(false);
 
   const keep = useCallback((next: Kept) => {
+    setCast(next.cast);
     setKept(next);
     try {
       window.localStorage.setItem(KEY, JSON.stringify(next));
@@ -114,19 +151,54 @@ export function TourProvider({ practice, children }: { practice: boolean; childr
       const before = readKept();
       // A tour abandoned earlier (the browser was closed) may have left something changed.
       for (const what of before.left) await putBack(what).catch(() => {});
-      if (fresh || chapter === 0 || !(await onTourNight().catch(() => false))) await startTourNight();
-      setEnded(false);
-      keep({ place: { chapter, step: 0 }, finished: before.finished, left: [] });
+      // The tour shows every screen, so it is taken as an admin even by someone trying the employee's view.
+      await putBack("employee").catch(() => {});
+
+      const night = await tourNight().catch(() => ({ on: false, age: 0 }));
+      const again = fresh || chapter === 0;
+      let cast = before.cast;
+      if (!night.on) {
+        await startTourNight();
+        cast = casts[0];
+      } else {
+        // Everyone shares one practice site. If somebody else's tour is under way on this evening, clearing it
+        // would pull their orders from under them: join it instead, with customers nobody is using.
+        const used = await castsInUse().catch(() => [] as Cast[]);
+        const others = night.age < IN_USE_MINUTES && used.some((one) => one.phone !== before.cast?.phone);
+        const free = casts.find((one) => !used.includes(one));
+        if ((again && !others) || ((again || !cast) && !free)) {
+          await startTourNight();
+          cast = casts[0];
+        } else if (again || !cast) cast = free!;
+      }
+      setEnded("");
+      setRush(false);
+      keep({ place: { chapter, step: 0 }, finished: before.finished, left: [], cast, paused: null });
     },
     [keep],
   );
 
   const stop = useCallback(() => {
     const now = readKept();
-    setEnded(false);
-    keep({ place: null, finished: now.finished, left: [] });
+    setEnded("");
+    keep({ ...now, place: null, left: [], paused: now.place ?? now.paused });
     putBackAll(now.left);
   }, [keep]);
+
+  const resume = useCallback(async () => {
+    const now = readKept();
+    const place = now.place ?? now.paused;
+    if (!place) return;
+    // The evening may have been cleared away since. Each step makes the orders it needs again.
+    if (!(await tourNight().catch(() => ({ on: true }))).on) await startTourNight();
+    setRush(false);
+    keep({ ...now, place, paused: null });
+  }, [keep]);
+
+  const busyFriday = useCallback(async () => {
+    await startBusyFriday();
+    setRush(true);
+  }, []);
 
   const move = useCallback(
     (by: 1 | -1, did = false) => {
@@ -145,10 +217,10 @@ export function TourProvider({ practice, children }: { practice: boolean; childr
         }
         if (place.step + 1 < chapter.steps.length) return keep({ ...now, left, place: { chapter: place.chapter, step: place.step + 1 } });
         const finished = now.finished.includes(chapter.id) ? now.finished : [...now.finished, chapter.id];
-        if (place.chapter + 1 < chapters.length) return keep({ place: { chapter: place.chapter + 1, step: 0 }, finished, left });
-        keep({ place: null, finished, left: [] });
+        if (place.chapter + 1 < chapters.length) return keep({ ...now, place: { chapter: place.chapter + 1, step: 0 }, finished, left });
+        keep({ ...now, place: null, paused: null, finished, left: [] });
         putBackAll(left);
-        setEnded(true);
+        setEnded(finished.length >= chapters.length ? "whole" : "part");
         return;
       }
       if (place.step > 0) return keep({ ...now, place: { chapter: place.chapter, step: place.step - 1 } });
@@ -158,21 +230,24 @@ export function TourProvider({ practice, children }: { practice: boolean; childr
   );
 
   const controls = useMemo<TourControls>(
-    () => (practice ? { available: true, place: kept.place, finished: kept.finished, start, stop } : none),
-    [practice, kept, start, stop],
+    () => (practice ? { available: true, place: kept.place, finished: kept.finished, paused: kept.paused, start, stop, resume, busyFriday } : none),
+    [practice, kept, start, stop, resume, busyFriday],
   );
 
   return (
     <TourContext.Provider value={controls}>
       {children}
       {practice && kept.place && <Coach key={`${kept.place.chapter}-${kept.place.step}`} place={kept.place} move={move} stop={stop} />}
-      {practice && ended && <Finished onClose={() => setEnded(false)} />}
+      {practice && ended && <Finished whole={ended === "whole"} onRush={busyFriday} onClose={() => setEnded("")} />}
+      {practice && rush && !kept.place && !ended && <RushNote onClose={() => setRush(false)} />}
     </TourContext.Provider>
   );
 }
 
 /** How long a step waits for the thing it points at before showing itself without it. */
 const GIVE_UP_MS = 2500;
+/** How long a step waits for its screen to be ready (`ready`) before going ahead anyway. */
+const READY_MS = 10_000;
 /** How long the tick stays on show before the next step. */
 const CELEBRATE_MS = 900;
 
@@ -191,7 +266,23 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
   const card = useRef<HTMLDivElement>(null);
   const ring = useRef<HTMLDivElement>(null);
   /** What changes while a step is on show, kept out of React so the frame loop can use it. */
-  const run = useRef({ since: 0, noted: undefined as unknown, pointed: false, lostAt: 0, reveals: 0, tidied: false, navShown: false, setUp: false, settingUp: false, stage: "" as Stage | "" });
+  const run = useRef({
+    since: 0,
+    noted: undefined as unknown,
+    pointed: false,
+    lostAt: 0,
+    reveals: 0,
+    tidied: false,
+    navShown: false,
+    setUp: false,
+    settingUp: false,
+    stage: "" as Stage | "",
+    last: null as HTMLElement | null,
+    away: false,
+    lostShown: false,
+  });
+  /** What the step points at was closed by the person: the card offers to open it again. */
+  const [lost, setLost] = useState(false);
   /** True when the thing asked for had been done before the step came up (a step gone back to, or a tour picked up again). */
   const [already, setAlready] = useState(false);
 
@@ -218,6 +309,7 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
 
       if (!onScreen) {
         show("going");
+        state.away = true;
         pointAt = shown(`.staff .nav a[href="${step.path}"]`);
         if (pointAt && !state.navShown) {
           // On a narrow screen the row of screens scrolls sideways, and the one wanted may be off the edge.
@@ -225,6 +317,12 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
           pointAt.scrollIntoView({ block: "nearest", inline: "center" });
         }
       } else {
+        if (state.away) {
+          // Back from another screen: the step begins again, as if it had just come up.
+          Object.assign(state, { away: false, pointed: false, setUp: false, settingUp: false, tidied: false, lostAt: 0, reveals: 0, last: null, navShown: false, since: performance.now() });
+          watching = true;
+          setAlready(false);
+        }
         if (!state.setUp) {
           // Get the practice night ready first (an order an earlier, skipped step would have made).
           if (!state.settingUp) {
@@ -249,20 +347,26 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
           const waited = time - state.since;
           if (pointAt || !step.target) state.lostAt = 0;
           else if (!state.lostAt) state.lostAt = time;
-          // What the step points at is not there (never opened, or the person closed it): bring it back, unless the step is done with.
-          if (step.reveal && state.lostAt && state.reveals < 3 && time - state.lostAt > (state.pointed ? 1500 : 700)) {
+          // What the step points at is not there. The first time (it was never opened, or the page was loaded again)
+          // the tour brings it up. After that the person closed it themselves, so the card offers a button instead
+          // of opening it over and over.
+          let offer = false;
+          if (step.reveal && state.lostAt && time - state.lostAt > 700) {
             const finished = state.stage === "done" || Boolean(step.done?.(state.pointed ? state.noted : undefined));
-            state.lostAt = time;
-            if (!finished) {
+            if (!finished && state.reveals < 1) {
+              state.lostAt = time;
               state.reveals++;
               step.reveal();
-            }
+            } else offer = !finished && time - state.lostAt > 1500;
           }
-          const ready = !step.target || pointAt !== null || waited > GIVE_UP_MS;
+          if (offer !== state.lostShown) {
+            state.lostShown = offer;
+            setLost(offer);
+          }
+          const ready = (!step.ready || step.ready() || waited > READY_MS) && (!step.target || pointAt !== null || waited > GIVE_UP_MS);
           if (ready && !state.pointed) {
             state.pointed = true;
             state.noted = step.note?.();
-            pointAt?.scrollIntoView({ block: "center", inline: "nearest" });
             if (step.done?.(state.noted)) {
               // Nothing left to do here: say so and wait for Next, so going back does not bounce forward again.
               watching = false;
@@ -270,6 +374,12 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
             }
             show("showing");
           } else if (state.pointed && watching && step.done?.(state.noted)) show("done");
+          // Bring what is pointed at into view once, each time it is a different thing: an order that
+          // arrives a moment late, or moves to another block, would otherwise take the card off the screen with it.
+          if (state.pointed && pointAt && pointAt !== state.last) {
+            state.last = pointAt;
+            pointAt.scrollIntoView({ block: "center", inline: "nearest" });
+          }
         }
       }
       draw(card.current, ring.current, pointAt);
@@ -311,9 +421,6 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
           <span className="tour-chapter">
             {place.chapter + 1}. {chapter.title}
           </span>
-          <button type="button" className="tour-x" onClick={stop} aria-label="Leave the tour">
-            Leave the tour
-          </button>
         </div>
         <div className="tour-bar" role="progressbar" aria-label="How far through the tour" aria-valuemin={0} aria-valuemax={stepTotal} aria-valuenow={before}>
           <span style={{ width: `${Math.round((before / stepTotal) * 100)}%` }} />
@@ -321,7 +428,7 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
         <div className="tour-body" aria-live="polite">
           {going ? (
             <>
-              <h2>Next: {step.title}</h2>
+              <h2>{step.title}</h2>
               <p>
                 This part is on another screen. Tap <b>{screen}</b> in the row of screens at the top.
               </p>
@@ -338,6 +445,14 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
               </h2>
               {step.body}
               {already && <p className="tour-already">This one is already done. Tap Next.</p>}
+              {lost && !already && stage !== "done" && (
+                <p className="tour-already">
+                  This step needs the order open.{" "}
+                  <button type="button" className="btn" onClick={() => step.reveal?.()}>
+                    Open it again
+                  </button>
+                </p>
+              )}
             </>
           )}
           {problem && (
@@ -352,7 +467,9 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
               Back
             </button>
           )}
-          <span style={{ flex: 1 }} />
+          <span className="tour-count" aria-label={`Step ${before + 1} of ${stepTotal}`}>
+            {before + 1} of {stepTotal}
+          </span>
           {going ? (
             <button type="button" className="btn primary" onClick={() => router.push(step.path)}>
               Take me there
@@ -374,6 +491,10 @@ function Coach({ place, move, stop }: { place: Place; move: (by: 1 | -1, did?: b
             </button>
           )}
         </div>
+        {/* Last, so that someone using the keyboard reaches the step's own buttons first. It is drawn in the top corner. */}
+        <button type="button" className="tour-x" onClick={stop}>
+          Leave the tour
+        </button>
       </div>
     </>
   );
@@ -411,7 +532,9 @@ function draw(card: HTMLDivElement | null, ring: HTMLDivElement | null, pointAt:
   const fitY = (y: number) => Math.min(Math.max(edge, y), Math.max(edge, height - h - edge));
   let x: number;
   let y: number;
-  if (!rect) {
+  // Something scrolled right off the screen is treated as not there, so the card never follows it out of sight.
+  const inView = rect !== null && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width;
+  if (!rect || !inView) {
     x = (width - w) / 2;
     y = fitY(height * 0.3);
   } else {
@@ -423,19 +546,45 @@ function draw(card: HTMLDivElement | null, ring: HTMLDivElement | null, pointAt:
     // No room beside it (it fills the screen): the bottom right corner, where a screen's writing rarely reaches.
     else [x, y] = [width - w - edge, height - h - edge];
   }
-  card.style.transform = `translate(${Math.round(fitX(x))}px, ${Math.round(y)}px)`;
+  card.style.transform = `translate(${Math.round(fitX(x))}px, ${Math.round(fitY(y))}px)`;
   card.style.visibility = "visible";
 }
 
-function Finished({ onClose }: { onClose: () => void }) {
+/**
+ * For a box that sits over the whole screen: puts the keyboard on its first
+ * button and keeps Tab inside it, so nobody tabs into the screen behind.
+ */
+export function useDialogFocus(box: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const buttons = () => [...element.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]")];
+    buttons()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const all = buttons();
+      if (all.length === 0) return;
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const next = event.shiftKey ? (at <= 0 ? all.length - 1 : at - 1) : at === all.length - 1 || at < 0 ? 0 : at + 1;
+      event.preventDefault();
+      all[next].focus();
+    };
+    element.addEventListener("keydown", onKey);
+    return () => element.removeEventListener("keydown", onKey);
+  }, [box]);
+}
+
+function Finished({ whole, onRush, onClose }: { whole: boolean; onRush: () => Promise<void>; onClose: () => void }) {
   const router = useRouter();
+  const box = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  useDialogFocus(box);
 
   async function busyNight() {
     setBusy(true);
     try {
-      await startBusyFriday();
+      await onRush();
       router.push("/staff");
       onClose();
     } catch (error) {
@@ -446,9 +595,15 @@ function Finished({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="tour-scrim">
-      <div className="tour-welcome card" role="dialog" aria-modal="true" aria-label="The tour is finished">
-        <h1>That is the whole tour</h1>
-        <p>You have taken an order, baked it, changed it, handed it over, slowed the website down and changed the settings. That is the job.</p>
+      <div className="tour-welcome card" role="dialog" aria-modal="true" aria-label="The tour is finished" ref={box}>
+        <h1>{whole ? "That is the whole tour" : "That is the end of the tour"}</h1>
+        {whole ? (
+          <p>You have taken an order, baked it, changed it, handed it over, slowed the website down and changed the settings. That is the job.</p>
+        ) : (
+          <p>
+            That was the last chapter. The ones you have not done yet are under <b>Tour</b> in the top row, and each one stands on its own.
+          </p>
+        )}
         <p>
           Want to feel a real rush? Start a busy Friday: orders keep arriving by themselves and you are the kitchen. Or carry on exploring the quiet
           evening you have now.
@@ -470,6 +625,25 @@ function Finished({ onClose }: { onClose: () => void }) {
           The tour and the list of shorthand are always under <b>Tour</b> in the top row.
         </p>
       </div>
+    </div>
+  );
+}
+
+/** A few words for someone who has just started a busy Friday, which otherwise arrives with no explanation. */
+function RushNote({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="tour-note" role="status" aria-label="A busy Friday is running">
+      <h2>A busy Friday is running</h2>
+      <p>
+        It is 6:15 on a pretend Friday and orders keep arriving by themselves. You are the kitchen: tap <b>IN</b> when a pie goes in the oven and{" "}
+        <b>OUT</b> when it comes out.
+      </p>
+      <p>
+        To stop it or clear it away, go to <b>Practice night</b> in the top row.
+      </p>
+      <button type="button" className="btn primary" onClick={onClose}>
+        Got it
+      </button>
     </div>
   );
 }

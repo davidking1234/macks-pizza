@@ -6,13 +6,16 @@
  * asked (`done`) so the tour moves on by itself. A step with no `done` just
  * explains and waits for Next.
  *
- * The tour follows one made-up order, for a customer called Rivera, from the
- * phone call to the hand-over, so the names below matter: nobody else on a
- * practice night is called Rivera or Dana Whitman.
+ * The tour follows one made-up phone order from the call to the hand-over,
+ * and one made-up online order. Their customers come from `casts` (Rivera
+ * and Dana Whitman, unless someone else's tour has those tonight), names
+ * nobody else on a practice night has. The code below calls the phone
+ * customer "rivera" and the online one "dana" whoever they are this time.
  */
 
 import type { ReactNode } from "react";
 import { api } from "@/lib/api";
+import { casts, type Cast } from "@/lib/tour-cast";
 import { forgetSeen } from "../seen";
 import { choose, count, nudgeBoard, press, shown, shownAll, typeInto, withText } from "./dom";
 
@@ -44,6 +47,8 @@ export interface Step {
   reveal?: () => void;
   /** The step is about an order's panel. Before any other step the tour closes a panel left open. */
   panel?: boolean;
+  /** The step waits for this before it begins (the board having loaded, say). */
+  ready?: () => boolean;
   /** Doing this step changes this on the practice site. */
   leaves?: Left;
   /** Doing this step puts it back. */
@@ -75,9 +80,19 @@ export const screenNames: Record<string, string> = {
   "/staff/account": "My password",
 };
 
-const PHONE_ORDER = "P pep / P 1/2 mush 640 Rivera";
+/** The two customers this tour follows. `Tour.tsx` sets them when a tour starts or is picked up again. */
+let cast: Cast = casts[0];
+export function setCast(next: Cast | null | undefined): void {
+  cast = casts.find((one) => one.phone === next?.phone) ?? casts[0];
+}
+
+const phoneOrder = () => `P pep / P 1/2 mush 640 ${cast.phone}`;
 
 const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
+/** The phone customer's name, and the online customer's, in a card's words. */
+const Who = () => <>{cast.phone}</>;
+const Web = () => <>{cast.online}</>;
+const PhoneOrder = () => <Key>{phoneOrder()}</Key>;
 
 // The board
 
@@ -90,8 +105,13 @@ const entryBox = () => shown<HTMLInputElement>(".entry input");
 function card(name: string): HTMLElement | null {
   return withText(".board .order .who", name)?.closest<HTMLElement>(".order") ?? null;
 }
-const rivera = () => card("Rivera");
-const dana = () => card("Dana Whitman");
+const rivera = () => card(cast.phone);
+const dana = () => card(cast.online);
+/** The bottom line of Rivera's order, which opens it. Never another order's. */
+const riveraLine = () => {
+  const order = rivera();
+  return order ? (shown(".meta", order) ?? order) : null;
+};
 const riveraStamps = (selector: string) => {
   const order = rivera();
   return order ? shownAll(selector, order) : [];
@@ -108,6 +128,13 @@ async function onTheDay(name: string): Promise<{ date: string; there: boolean }>
   return { date: day.date, there: day.orders.some((order) => order.name === name && order.status !== "cancelled") };
 }
 
+/** The tour customers whose orders are on today's board, whoever's tour made them. */
+export async function castsInUse(): Promise<Cast[]> {
+  const day = await api<BoardLook>("/api/staff/board");
+  const names = new Set(day.orders.map((order) => order.name));
+  return casts.filter((one) => names.has(one.phone) || names.has(one.online));
+}
+
 /** A finished order the board is hiding cannot be pointed at: show finished orders again. */
 function showFinished(): void {
   const hide = dayButton("Hide finished");
@@ -119,8 +146,8 @@ async function needRivera(): Promise<void> {
   // The order is followed until it is finished, so finished orders must stay on show.
   showFinished();
   if (rivera()) return;
-  const day = await onTheDay("Rivera");
-  if (!day.there) await api("/api/staff/orders", { text: PHONE_ORDER, date: day.date });
+  const day = await onTheDay(cast.phone);
+  if (!day.there) await api("/api/staff/orders", { text: phoneOrder(), date: day.date });
   nudgeBoard();
 }
 
@@ -128,7 +155,7 @@ async function needRivera(): Promise<void> {
 async function needDana(): Promise<void> {
   showFinished();
   if (dana()) return;
-  if (!(await onTheDay("Dana Whitman")).there) await api("/api/practice", { action: "onlineOrder" });
+  if (!(await onTheDay(cast.online)).there) await api("/api/practice", { action: "onlineOrder", name: cast.online });
   nudgeBoard();
 }
 
@@ -137,7 +164,7 @@ async function needDana(): Promise<void> {
 const drawer = () => shown(".drawer");
 const drawerButton = (name: string) => withText<HTMLButtonElement>(".drawer .btn", name);
 /** True when the panel that is open is Rivera's, not some other order's. */
-const riveraOpen = () => (shown(".drawer h2")?.textContent ?? "").includes("Rivera");
+const riveraOpen = () => (shown(".drawer h2")?.textContent ?? "").includes(cast.phone);
 const riveraButton = (name: string) => (riveraOpen() ? drawerButton(name) : null);
 const riveraText = () => (riveraOpen() ? shown<HTMLTextAreaElement>(".drawer textarea") : null);
 const openRivera = () => {
@@ -145,8 +172,15 @@ const openRivera = () => {
   // Some other order's panel is in the way: close it, then open the right one.
   const other = drawer() !== null;
   if (other) press(drawerButton("Close"));
-  window.setTimeout(() => press(shown(".meta", rivera() ?? undefined)), other ? 200 : 0);
+  window.setTimeout(() => press(riveraLine()), other ? 200 : 0);
 };
+
+/** The names on the online orders on show, and the one the person placed themselves in the last chapter. */
+const onlineNames = () => shownAll(".board .order").filter((order) => shown(".chip.ol", order) !== null).map((order) => shown(".who", order)?.textContent?.trim() ?? "");
+let yours = "";
+
+/** True once the "are you sure" question has been on screen during the cancelling step. */
+let sawQuestion = false;
 
 // Settings
 
@@ -175,26 +209,32 @@ export async function putBack(what: Left): Promise<void> {
     await api("/api/staff/settings", { soldOut: settings.soldOut.filter((id) => id !== "Mushrooms") });
     forgetSeen();
   } else if (what === "friday") {
+    // Friday goes back to what the tour found: 20 pies, sharing numbers until 15.
     const { settings } = await api<{ settings: { piesPerBlock: { max: number; min: number }[] } }>("/api/staff/settings");
-    if (settings.piesPerBlock[FRIDAY]?.max !== 15) return;
-    if (fridayMost()) {
+    const friday = settings.piesPerBlock[FRIDAY];
+    if (!friday || (friday.max === 20 && friday.min === 15)) return;
+    const share = shown<HTMLInputElement>('#pies input[aria-label="Friday share numbers until"]');
+    if (fridayMost() && share) {
       typeInto(fridayMost(), "20");
+      typeInto(share, "15");
       window.setTimeout(() => press(shown("#pies .saverow .btn")), 150);
       return;
     }
-    await api("/api/staff/settings", { piesPerBlock: settings.piesPerBlock.map((limits, day) => (day === FRIDAY ? { ...limits, max: 20 } : limits)) });
+    await api("/api/staff/settings", { piesPerBlock: settings.piesPerBlock.map((limits, day) => (day === FRIDAY ? { max: 20, min: 15 } : limits)) });
     forgetSeen();
   } else {
+    // The first choice in the list is the person's own role.
     const list = roleList();
-    if (list) {
-      if (list.value !== "admin") choose(list, "admin");
-    } else await api("/api/staff/role", { role: null });
+    const own = list?.options[0]?.value;
+    if (list && own) {
+      if (list.value !== own) choose(list, own);
+    } else if (!list) await api("/api/staff/role", { role: null });
   }
 }
 
 // The Orders screen
 
-const danaRow = () => withText<HTMLButtonElement>(".orders-table .linklike", "Dana Whitman");
+const danaRow = () => withText<HTMLButtonElement>(".orders-table .linklike", cast.online);
 
 export const chapters: Chapter[] = [
   {
@@ -209,7 +249,7 @@ export const chapters: Chapter[] = [
           <>
             <p>
               It is a pretend Friday in July, 6:15 in the evening. Every order here is made up, so tap anything you like: nothing is real and nothing can
-              break.
+              break. (On a laptop, &ldquo;tap&rdquo; means click.)
             </p>
             <p>The board is the kitchen&apos;s sheet of paper: the evening, top to bottom, in five-minute blocks.</p>
           </>
@@ -276,9 +316,11 @@ export const chapters: Chapter[] = [
         target: entryBox,
         body: (
           <>
-            <p>Someone called Rivera wants a large pepperoni and a large with mushrooms on half, for 6:40. Type this in the box:</p>
             <p>
-              <Key>{PHONE_ORDER}</Key>
+              Someone called <Who /> wants a large pepperoni and a large with mushrooms on half, for 6:40. Type this in the box:
+            </p>
+            <p>
+              <PhoneOrder />
             </p>
             <ul>
               <li>
@@ -295,9 +337,9 @@ export const chapters: Chapter[] = [
         ),
         done: () => {
           const preview = shown(".entry .preview b")?.textContent ?? "";
-          return preview.includes("Pickup") && preview.includes("Rivera");
+          return preview.includes("Pickup") && preview.includes(cast.phone);
         },
-        auto: () => typeInto(entryBox(), PHONE_ORDER),
+        auto: () => typeInto(entryBox(), phoneOrder()),
         autoLabel: "Type it for me",
       },
       {
@@ -307,7 +349,9 @@ export const chapters: Chapter[] = [
         body: (
           <>
             <p>
-              Under the box the site says what it understood: <b>Pickup 6:40, Rivera · 2 items</b> and the price, worked out for you.
+              Under the box the site says what it understood: <b>
+                Pickup 6:40, <Who /> · 2 items
+              </b> and the price, worked out for you.
             </p>
             <p>
               If that is right, tap <b>Add</b>.
@@ -317,8 +361,8 @@ export const chapters: Chapter[] = [
         setup: async () => {
           // The typing step was skipped: fill the box in, unless the order is already on the day.
           const box = entryBox();
-          if (rivera() || !box || box.value.includes("Rivera")) return;
-          if (!(await onTheDay("Rivera")).there) typeInto(box, PHONE_ORDER);
+          if (rivera() || !box || box.value.includes(cast.phone)) return;
+          if (!(await onTheDay(cast.phone)).there) typeInto(box, phoneOrder());
         },
         done: () => rivera() !== null,
       },
@@ -377,7 +421,8 @@ export const chapters: Chapter[] = [
         setup: needRivera,
         body: (
           <p>
-            When a pie goes in the oven, tap <b>IN</b> beside it. Do it now for Rivera&apos;s pepperoni.
+            When a pie goes in the oven, tap <b>IN</b> beside it. Do it now for <Who />
+            &apos;s pepperoni.
           </p>
         ),
         done: () => riveraStamps(".stamp.in.on").length > 0,
@@ -414,8 +459,8 @@ export const chapters: Chapter[] = [
         setup: needRivera,
         body: (
           <p>
-            Now bake them both: tap <b>IN</b> and then <b>OUT</b> on each of Rivera&apos;s two pies. When every pie is out, the order turns pale so the
-            eye skips it.
+            Now finish both pies. One that is already in the oven only needs <b>OUT</b>; the other needs <b>IN</b>, then <b>OUT</b>. When every pie is
+            out, the order turns pale so the eye skips it.
           </p>
         ),
         done: () => riveraStamps(".stamp.out").length > 0 && riveraStamps(".stamp.out:not(.on)").length === 0,
@@ -432,16 +477,39 @@ export const chapters: Chapter[] = [
     steps: [
       {
         path: board,
-        title: "Rivera calls back",
+        title: "They call back",
         panel: true,
-        target: () => shown(".meta", rivera() ?? undefined) ?? rivera(),
+        target: riveraLine,
         setup: needRivera,
         body: (
           <p>
-            They are running late. Tap the bottom line of the order, where it says <b>Edit order</b>.
+            <Who /> is on the phone again. Tap the bottom line of the order, where it says <b>Edit order</b>.
           </p>
         ),
         done: riveraOpen,
+      },
+      {
+        path: board,
+        title: "Add to the order",
+        target: riveraText,
+        setup: needRivera,
+        reveal: openRivera,
+        body: (
+          <>
+            <p>This is the order as the kitchen wrote it: one thing on each line, with the time and name after the last pie.</p>
+            <p>
+              They want a bottle of Coke as well. Tap at the very end of the writing, press Enter, and type <Key>2liter coke</Key> on the new line.
+            </p>
+            <p>Pies are changed the same way: retype a line, or delete it.</p>
+          </>
+        ),
+        done: () => /coke/i.test(riveraText()?.value ?? ""),
+        auto: () => {
+          const box = riveraText();
+          if (!box || /coke/i.test(box.value)) return;
+          typeInto(box, `${box.value.trim()}\n2liter coke`);
+        },
+        autoLabel: "Type it for me",
       },
       {
         path: board,
@@ -450,30 +518,38 @@ export const chapters: Chapter[] = [
         setup: needRivera,
         reveal: openRivera,
         body: (
-          <>
-            <p>This is the order as the kitchen wrote it: one pie on each line, and the time and name on the last line.</p>
-            <p>
-              Change <Key>640</Key> to <Key>650</Key>. You can change the pies here the same way.
-            </p>
-          </>
+          <p>
+            And they are running late. On the last line, change <Key>640</Key> to <Key>650</Key>.
+          </p>
         ),
         done: () => /\b6:?50\b/.test(riveraText()?.value ?? ""),
         auto: () => {
           const box = riveraText();
           if (!box) return;
           const changed = box.value.replace(/\b6:?40\b/, "650");
-          typeInto(box, changed === box.value ? `${box.value.trim()}\n650 Rivera` : changed);
+          typeInto(box, changed === box.value ? `${box.value.trim()}\n650 ${cast.phone}` : changed);
         },
         autoLabel: "Type it for me",
       },
       {
         path: board,
         title: "Save it",
-        target: () => riveraButton("Save changes"),
-        reveal: openRivera,
+        // The button is grey until something has been changed.
+        target: () => {
+          const save = riveraButton("Save changes");
+          return save && !save.disabled ? save : null;
+        },
+        // The page was loaded again and what was typed is gone: open the order and type the new time back in.
+        reveal: () => {
+          openRivera();
+          window.setTimeout(() => {
+            const box = riveraText();
+            if (box && !/\b6:?50\b/.test(box.value)) typeInto(box, box.value.replace(/\b6:?40\b/, "650"));
+          }, 600);
+        },
         body: (
           <p>
-            Tap <b>Save changes</b>. The order moves to the 6:50 block on every screen.
+            Tap <b>Save changes</b>. The order moves to the 6:50 block on every screen, and the amount to collect is worked out again.
           </p>
         ),
         done: () => riveraOpen() && (shown(".drawer h2")?.textContent ?? "").startsWith("6:50"),
@@ -486,11 +562,9 @@ export const chapters: Chapter[] = [
         body: (
           <>
             <p>
-              Rivera arrives and pays at the register. Tap <b>Mark paid</b>, and the amount on the board becomes PAID.
+              <Who /> arrives and pays at the register. Tap <b>Mark paid</b>, and the amount on the board becomes PAID.
             </p>
-            <p>
-              <b>Cancel this order</b>, in red underneath, takes an order off the board. It always asks you first.
-            </p>
+            <p>Online orders are paid by card already, so this is only for phone, table and counter orders.</p>
           </>
         ),
         done: () => riveraButton("Mark not paid") !== null,
@@ -498,23 +572,40 @@ export const chapters: Chapter[] = [
       {
         path: board,
         title: "If they cancel",
-        target: () => riveraButton("Cancel this order"),
+        target: () => drawerButton("Keep it") ?? riveraButton("Cancel this order"),
+        setup: needRivera,
         reveal: openRivera,
         body: (
           <>
             <p>
-              <b>Cancel this order</b> takes an order off the board. It asks you first, so a slip of the finger does nothing, and a cancelled order is
-              still kept in the order history.
+              <b>Cancel this order</b> takes an order off the board. It asks first, so a slip of the finger does nothing. Tap it to see the question,
+              then tap <b>Keep it</b>.
             </p>
-            <p>When an online order was paid by card, only an admin can cancel it, and the money goes back to the card.</p>
-            <p>Rivera is not cancelling, so leave it and tap Next.</p>
+            <p>
+              A canceled order is still kept in the order history. When an online order was paid by card, only an admin can cancel it, and the money
+              goes back to the card.
+            </p>
           </>
         ),
+        note: () => {
+          sawQuestion = false;
+        },
+        done: () => {
+          if (drawerButton("Keep it")) sawQuestion = true;
+          // Someone who goes ahead and cancels it has learned it too: the next step writes the order again.
+          return sawQuestion && (riveraButton("Cancel this order") !== null || rivera() === null);
+        },
+        auto: () => {
+          press(riveraButton("Cancel this order"));
+          window.setTimeout(() => press(drawerButton("Keep it")), 1400);
+        },
+        autoLabel: "Show me",
       },
       {
         path: board,
         title: "Hand it over",
         target: () => riveraButton("Done, handed over"),
+        setup: needRivera,
         reveal: openRivera,
         body: (
           <p>
@@ -530,9 +621,11 @@ export const chapters: Chapter[] = [
         path: board,
         title: "A finished order",
         target: rivera,
+        setup: needRivera,
         body: (
           <p>
-            Rivera&apos;s order now says <b>PAID</b> and <b>DONE</b>, in the 6:50 block. A finished order stays on the board for the rest of the day, and every order, finished or cancelled, is kept in the order history.
+            Once it is handed over the order says <b>DONE</b> and turns pale. A finished order stays on the board for the rest of the day, and every
+            order, finished or canceled, is kept in the order history.
           </p>
         ),
       },
@@ -549,7 +642,8 @@ export const chapters: Chapter[] = [
         target: () => dayButton("Sound off") ?? dayButton("Sound on"),
         body: (
           <p>
-            Online orders land on the board by themselves. Tap <b>Sound off</b> to switch the sound on, and this screen chimes each time one arrives.
+            Online orders land on the board by themselves. The button says <b>Sound off</b> because the sound is off now. Tap it, and this screen
+            chimes each time an order arrives.
           </p>
         ),
         done: () => dayButton("Sound on") !== null,
@@ -564,7 +658,7 @@ export const chapters: Chapter[] = [
         ),
         done: () => dana() !== null,
         auto: async () => {
-          await api("/api/practice", { action: "onlineOrder" });
+          await api("/api/practice", { action: "onlineOrder", name: cast.online });
           nudgeBoard();
         },
         autoLabel: "Send one in",
@@ -580,7 +674,7 @@ export const chapters: Chapter[] = [
               <b>OL</b> means it came from the website, and <b>PAID</b> means the card has already been charged: there is nothing to collect.
             </p>
             <p>
-              The site gave Dana Whitman this pickup number by itself, in a block that still had room. The customer has it on their phone and in an email.
+              The site gave <Web /> this pickup number by itself, in a block that still had room. The customer has it on their phone and in an email.
             </p>
           </>
         ),
@@ -711,7 +805,8 @@ export const chapters: Chapter[] = [
         target: mushrooms,
         body: (
           <p>
-            Run out of mushrooms? Tick <b>Mushrooms</b>. It is saved at once, and customers ordering online can no longer add mushrooms to a pie. A specialty pie is stopped by ticking the pie itself.
+            Run out of mushrooms? Check the box for <b>Mushrooms</b>. It is saved at once, and customers ordering online can no longer add mushrooms to a pie.
+            A specialty pie is stopped by checking the pie itself.
           </p>
         ),
         done: () => mushrooms()?.classList.contains("on") === true,
@@ -723,7 +818,7 @@ export const chapters: Chapter[] = [
         target: mushrooms,
         body: (
           <p>
-            Untick it when more arrive. Sold-out items stay sold out until someone unticks them, so clear the list at the end of the night.
+            Uncheck it when more arrive. Sold-out items stay sold out until someone unchecks them, so clear the list at the end of the night.
           </p>
         ),
         done: () => mushrooms() !== null && !mushrooms()!.classList.contains("on"),
@@ -753,7 +848,8 @@ export const chapters: Chapter[] = [
         target: fridayMost,
         body: (
           <p>
-            Say you are short-handed this Friday. Change Friday&apos;s <b>Most pies</b> from 20 to <Key>15</Key>.
+            Say you are short-handed on Fridays for a while. Change Friday&apos;s <b>Most pies</b> from 20 to <Key>15</Key>. It applies to every
+            Friday until someone changes it back.
           </p>
         ),
         done: () => fridayMost()?.value.trim() === "15",
@@ -778,14 +874,23 @@ export const chapters: Chapter[] = [
         target: fridayMost,
         body: (
           <p>
-            Now set Friday back to <Key>20</Key> and tap <b>Save</b> again.
+            Now set Friday back to <Key>20</Key>.
+          </p>
+        ),
+        done: () => fridayMost()?.value.trim() === "20",
+        auto: () => typeInto(fridayMost(), "20"),
+        autoLabel: "Type it for me",
+      },
+      {
+        path: "/staff/settings",
+        title: "Save again",
+        target: () => shown("#pies .saverow .btn"),
+        body: (
+          <p>
+            Tap <b>Save</b> once more, and Friday is back to 20.
           </p>
         ),
         done: () => fridayMost()?.value.trim() === "20" && piesSaved(),
-        auto: () => {
-          typeInto(fridayMost(), "20");
-          window.setTimeout(() => press(shown("#pies .saverow .btn")), 150);
-        },
         restores: "friday",
       },
       {
@@ -1009,15 +1114,43 @@ export const chapters: Chapter[] = [
                 Open the website&apos;s order page
               </a>
             </p>
-            <p>It opens beside this one. Build a pie, choose a time today and pay with the practice card:</p>
-            <p>
-              <Key>4111 1111 1111 1111</Key>, any date still to come, <Key>111</Key>, any five-digit ZIP code.
-            </p>
-            <p>Then come back here: your order will be on the board, marked OL and PAID.</p>
+            <p>It opens in a new tab. Build a pie, choose a pickup time today, and at the checkout pay with the practice card:</p>
+            <ul>
+              <li>
+                card number <Key>4111 1111 1111 1111</Key>
+              </li>
+              <li>
+                expiry: any month and year still to come, such as <Key>12/29</Key>
+              </li>
+              <li>
+                security code <Key>111</Key>, and any five-digit ZIP code
+              </li>
+            </ul>
+            <p>Then come back to this tab. The tour will show you your order on the board.</p>
           </>
         ),
-        note: () => count(".board .chip.ol"),
-        done: (before) => count(".board .chip.ol") > (before as number),
+        // Only orders that arrive after the board has been read count as yours.
+        ready: () => shown(".board .block") !== null,
+        note: () => {
+          yours = "";
+          return onlineNames();
+        },
+        done: (before) => {
+          const fresh = onlineNames().find((name) => !(before as string[]).includes(name));
+          if (fresh) yours = fresh;
+          return fresh !== undefined;
+        },
+      },
+      {
+        path: board,
+        title: "There it is",
+        target: () => (yours ? card(yours) : null),
+        body: (
+          <p>
+            Your order arrived by itself, marked <b>OL</b> for online and <b>PAID</b>, in the block the website gave you. The kitchen bakes it like any
+            other, and you got the same confirmation a real customer would.
+          </p>
+        ),
       },
     ],
   },

@@ -1,5 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { isDay } from "@/lib/time";
+import { isCastOnlineName } from "@/lib/tour-cast";
 import { advancePretendTime, clearPretendTime, now, setPretendRunning } from "@/server/clock";
 import { db } from "@/server/db";
 import { ApiError, bad } from "@/server/errors";
@@ -12,8 +13,11 @@ async function state() {
   const { practice, sim } = await practiceState(sql);
   if (!practice) throw new ApiError(404, "This is the live site. The practice tools are only on the practice site.");
   const current = await now(sql);
+  // How long ago the pretend evening was set up, so the tour can tell one somebody is using from one left over.
+  const [clock] = await sql<{ age: number | null }[]>`select extract(epoch from now() - set_at)::float8 as age from practice_clock`;
   return {
     practice,
+    nightAgeMinutes: current.pretend && clock?.age != null ? Math.floor(clock.age / 60) : null,
     sim: sim && { scenario: sim.scenario, autoOrders: sim.autoOrders, autoKitchen: sim.autoKitchen },
     now: { date: current.date, minutes: current.minutes, pretend: current.pretend, running: current.running, speed: current.speed },
   };
@@ -33,7 +37,7 @@ const speeds = [1, 2, 5, 10, 30, 60];
  * start { scenario, date, minutes, speed?, autoKitchen?, autoOrders? },
  * update { scenario?, autoKitchen?, autoOrders? }, stop, reset,
  * clock { running?, speed? }, jump { minutes }, realTime,
- * onlineOrder (one made-up online order arrives now).
+ * onlineOrder { name? } (one made-up online order arrives now).
  */
 export const POST = route(async (request) => {
   await requireStaff();
@@ -87,7 +91,8 @@ export const POST = route(async (request) => {
       break;
     }
     case "onlineOrder":
-      if (!(await sendPracticeOnlineOrder(sql, siteOrigin(request)))) throw bad("There is no room left for an online order on this practice day. Start a new practice night first.");
+      // The tour says who its customer is; only its own made-up names are taken.
+      if (!(await sendPracticeOnlineOrder(sql, siteOrigin(request), isCastOnlineName(body.name) ? body.name : undefined))) throw bad("There is no room left for an online order on this practice day. Start a new practice night first.");
       break;
     case "realTime":
       await stopPracticeNight(sql);

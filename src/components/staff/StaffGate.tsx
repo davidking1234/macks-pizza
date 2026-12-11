@@ -11,12 +11,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, problemMessage } from "@/lib/api";
 import { PRACTICE_LOGIN } from "@/lib/practice-login";
 import { addDays } from "@/lib/time";
 import { forgetSeen, keepSeen, warmUp } from "./seen";
-import { startBusyFriday, TourProvider, useTour } from "./tour/Tour";
+import { chapters } from "./tour/chapters";
+import { TourProvider, useDialogFocus, useTour } from "./tour/Tour";
 
 export type Role = "employee" | "manager" | "admin";
 const rank: Record<Role, number> = { employee: 1, manager: 2, admin: 3 };
@@ -302,20 +303,27 @@ function NewPassword({ name, onDone }: { name: string; onDone: () => void }) {
 function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
   const tour = useTour();
   const router = useRouter();
-  const [busy, setBusy] = useState<"" | "tour" | "friday">("");
+  const box = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState<"" | "tour" | "on" | "friday">("");
   const [problem, setProblem] = useState("");
   const first = name.split(" ")[0];
+  // A tour this person began earlier and did not finish.
+  const begun = tour.place ?? tour.paused;
+  useDialogFocus(box);
 
-  async function begin(what: "tour" | "friday") {
+  async function begin(what: "tour" | "on" | "friday") {
     setBusy(what);
     setProblem("");
     try {
-      if (what === "tour") await tour.start(0);
+      if (what === "tour") {
+        await tour.start(0);
+        router.push("/staff");
+      } else if (what === "on") await tour.resume();
       else {
         tour.stop();
-        await startBusyFriday();
+        await tour.busyFriday();
+        router.push("/staff");
       }
-      router.push("/staff");
       onDone();
     } catch (error) {
       setProblem(problemMessage(error));
@@ -323,25 +331,29 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
     }
   }
 
+  const fromTheStart = (
+    <button type="button" className={`choice${begun ? "" : " main"}`} disabled={busy !== ""} onClick={() => void begin("tour")} key="tour">
+      <b>{busy === "tour" ? "Setting up a pretend Friday night…" : begun ? "Start the tour again from the beginning" : tour.finished.length > 0 ? "Take the tour again" : "Take the tour"}</b>
+      About twenty minutes, hands on, or a chapter at a time: take a phone order, bake it, change it, slow the website down, change the settings.
+    </button>
+  );
+
   return (
     <div className="tour-scrim">
-      <div className="tour-welcome card" role="dialog" aria-modal="true" aria-label="Welcome">
+      <div className="tour-welcome card" role="dialog" aria-modal="true" aria-label="Welcome" ref={box}>
         <h1>Welcome{name === PRACTICE_LOGIN.name ? "" : `, ${first}`}</h1>
         <p>
           This is the practice copy of the Mack&apos;s ordering system. Every order on it is made up and no real money moves, so you cannot break
           anything.
         </p>
         <div className="choices">
-          <button type="button" className="choice main" disabled={busy !== ""} onClick={() => void begin("tour")}>
-            <b>{busy === "tour" ? "Setting up a pretend Friday night…" : tour.finished.length > 0 ? "Take the tour again" : "Take the tour"}</b>
-            About ten minutes, hands on: take a phone order, bake it, change it, slow the website down, change the settings.
-          </button>
-          {tour.place && (
-            <button type="button" className="choice" disabled={busy !== ""} onClick={onDone}>
-              <b>Carry on with the tour</b>
-              Pick up where you left off.
+          {begun && (
+            <button type="button" className="choice main" disabled={busy !== ""} onClick={() => void begin("on")}>
+              <b>{busy === "on" ? "Finding your place…" : "Carry on with the tour"}</b>
+              Pick up where you left off, in chapter {begun.chapter + 1}: {chapters[begun.chapter].title}.
             </button>
           )}
+          {fromTheStart}
           <button type="button" className="choice" disabled={busy !== ""} onClick={() => void begin("friday")}>
             <b>{busy === "friday" ? "Starting a busy Friday…" : "Start a busy Friday night"}</b>
             No tour: pretend orders keep arriving by themselves, and you are the kitchen.
@@ -365,7 +377,7 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
           </p>
         )}
         <p className="help">
-          You can start the tour whenever you like from <b>Tour</b> in the top row.
+          You can start the tour, or pick it up again, whenever you like from <b>Tour</b> in the top row.
         </p>
       </div>
     </div>

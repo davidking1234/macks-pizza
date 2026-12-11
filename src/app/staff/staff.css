@@ -359,17 +359,21 @@
   transition: transform 0.16s ease-out;
 }
 .staff .tour-card.done { border-color: var(--online); }
-.staff .tour-top { display: flex; align-items: center; gap: 8px; background: var(--navy); color: #fff; padding: 7px 8px 7px 12px; border-radius: 9px 9px 0 0; }
+.staff .tour-top { display: flex; align-items: center; gap: 8px; min-height: 36px; background: var(--navy); color: #fff; padding: 7px 118px 7px 12px; border-radius: 9px 9px 0 0; }
 .staff .tour-card.done .tour-top { background: var(--online); }
 .staff .tour-chapter { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; flex: 1; }
-.staff .tour-x { background: transparent; color: #dbe6ec; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 6px; font-size: 12px; padding: 3px 8px; }
+.staff .tour-count { flex: 1; font-size: 12px; color: var(--muted, #5b6770); white-space: nowrap; }
+.staff .tour-note { position: fixed; right: 12px; bottom: 12px; z-index: 60; width: min(340px, calc(100vw - 24px)); background: #fff; border: 2px solid var(--navy); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); padding: 12px 14px; font-size: 15px; line-height: 1.45; }
+.staff .tour-note h2 { margin: 0 0 6px; font-size: 17px; font-weight: 700; }
+.staff .tour-note p { margin: 0 0 9px; }
+.staff .tour-x { position: absolute; top: 6px; right: 8px; background: transparent; color: #dbe6ec; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 6px; font-size: 12px; padding: 3px 8px; }
 .staff .tour-x:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
 .staff .tour-bar { height: 4px; background: #dfe6ea; }
 .staff .tour-bar span { display: block; height: 100%; background: var(--time); transition: width 0.3s; }
 .staff .tour-body { padding: 12px 14px 2px; font-size: 15px; line-height: 1.45; }
 .staff .tour-body h2 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
 .staff .tour-body p { margin: 0 0 9px; }
-.staff .tour-body ul { margin: 0 0 9px; padding-left: 20px; }
+.staff .tour-body ul { margin: 0 0 9px; padding-left: 20px; list-style: disc; }
 .staff .tour-body li { margin-bottom: 3px; }
 .staff .tour-tick { color: var(--online); }
 .staff .tour-already { color: var(--muted); font-style: italic; }

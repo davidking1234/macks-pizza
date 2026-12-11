@@ -169,8 +169,8 @@ function SoldOutSection({ settings, allowed, save }: SectionProps) {
     <section className="card section" id="sold-out" aria-labelledby="sold-out-title">
       <h2 id="sold-out-title">Sold out today</h2>
       <p className="help">
-        Tick anything that has run out. Customers ordering online or on their phone cannot choose it. It is saved as soon as you tick it, and it stays sold out
-        until someone unticks it, so clear the list at the end of the night.
+        Check the box for anything that has run out. Customers ordering online or on their phone cannot choose it. It is saved as soon as you check it, and it
+        stays sold out until someone unchecks it, so clear the list at the end of the night.
       </p>
       {!allowed && <p className="locked">You can see this list but not change it.</p>}
       <div className="actions soldout-top">

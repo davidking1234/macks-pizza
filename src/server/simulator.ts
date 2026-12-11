@@ -55,7 +55,8 @@ const PIES = [
   "P ½ pep cut in 10", "Mp ws no mush", "P oc", "P sb", "P wc", "Gf", "P pep mush", "P ½ on ½ gp", "P mb", "Mp white yn",
 ];
 const EXTRAS = ["Salad", "Salad", "2 Salads", "2liter coke", "2liter sprite", "Water", "Dressing"];
-const LAST_NAMES = [
+/** The surnames the practice night gives its customers. The tour's own customers (`casts`) must not be among them. */
+export const LAST_NAMES = [
   "Smith", "Jones", "Kelly", "Murphy", "Rossi", "Carter", "Bennett", "Walsh", "Diaz", "Cohen", "Reilly", "Marino", "Foster", "Hayes",
   "Quinn", "Brady", "Lopez", "Shaw", "Burke", "Nolan", "Price", "Doyle", "Gallagher", "Ricci", "Keller", "Novak", "Parker", "Sullivan",
   "McBride", "Esposito", "Hoffman", "Turner", "Byrne", "Santoro", "Weber", "Flynn",
@@ -347,7 +348,7 @@ export async function startPracticeNight(sql: Sql, input: StartInput): Promise<v
  * twenty minutes' time. The tour uses it to show what an online order looks
  * like on the board. Returns false when there is no room left today.
  */
-export async function sendPracticeOnlineOrder(sql: Sql, origin = ""): Promise<boolean> {
+export async function sendPracticeOnlineOrder(sql: Sql, origin = "", name = "Dana Whitman"): Promise<boolean> {
   const [clock] = await sql<{ enabled: boolean }[]>`select enabled from practice_clock`;
   if (!clock?.enabled) return false;
   const current = await clockNow(sql);
@@ -374,7 +375,7 @@ export async function sendPracticeOnlineOrder(sql: Sql, origin = ""): Promise<bo
       kind: "pickup",
       source: "online",
       time: assigned.time,
-      name: "Dana Whitman",
+      name,
       phone: "(609) 555-0142",
       table: null,
       toGo: false,
@@ -387,7 +388,7 @@ export async function sendPracticeOnlineOrder(sql: Sql, origin = ""): Promise<bo
   ]);
   // Like a real online order it has an email address, a private link, a confirmation email and a line in its record,
   // so the Emails screen and the order's history have something to show.
-  const email = "dana.whitman@example.com";
+  const email = `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@example.com`;
   const token = newCode(24);
   const [row] = await sql<{ code: string; total_cents: number }[]>`
     update orders set email = ${email}, manage_token_hash = ${hashToken(token)} where id = ${id} returning code, total_cents`;
@@ -397,7 +398,7 @@ export async function sendPracticeOnlineOrder(sql: Sql, origin = ""): Promise<bo
       code: row.code,
       date: current.date,
       time: assigned.time,
-      name: "Dana Whitman",
+      name,
       email,
       items,
       subtotal: row.total_cents,
@@ -409,7 +410,7 @@ export async function sendPracticeOnlineOrder(sql: Sql, origin = ""): Promise<bo
     settings.cancelCutoffMinutes,
   );
   await saveEmail(sql, { to: email, ...message, orderId: id });
-  await logActivity(sql, "customer Dana Whitman", "placed an online order", id);
+  await logActivity(sql, `customer ${name}`, "placed an online order", id);
   return true;
 }
 
