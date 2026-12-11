@@ -281,7 +281,8 @@ export default function Practice() {
             <h3>Test cards</h3>
             <p>
               No real money moves on the practice site. Pay with card number <b className="cardno">4111 1111 1111 1111</b> to be approved, or{" "}
-              <b className="cardno">4000 0000 0000 0002</b> to see a card being declined.
+              <b className="cardno">4000 0000 0000 0002</b> to see a card being declined. For the rest, type any expiration date in the future, CVV 111 and
+              any ZIP code.
             </p>
             {realRole !== "employee" && (
               <>

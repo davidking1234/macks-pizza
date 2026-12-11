@@ -127,7 +127,12 @@ export default function SquareCardForm({ ref, sandbox, applicationId, locationId
 
   return (
     <div>
-      {sandbox && <Notice className="mb-3">Practice site. This is Square&rsquo;s test mode, so no real card is ever charged.</Notice>}
+      {sandbox && (
+        <Notice className="mb-3">
+          Practice site. This is Square&rsquo;s test mode, so no real card is ever charged. Pay with test card{" "}
+          <b className="whitespace-nowrap">4111 1111 1111 1111</b>, any expiration date in the future, CVV <b>111</b> and any ZIP code.
+        </Notice>
+      )}
       {state === "failed" && <Notice tone="problem">{LOAD_PROBLEM}</Notice>}
       {state === "loading" && <p className="italic text-charcoal/70">Loading the card form…</p>}
       {/* Square draws the card number, expiry, security code and ZIP boxes in here. */}
