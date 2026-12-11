@@ -290,9 +290,9 @@ describe("refunds that fail", () => {
     const square = pretendSquare();
     const placed = await placeOnlineOrder(sql, online({ sourceId: "cnon:card-ok" }));
     square.refundsDown = true;
-    await expect(cancelByCustomer(sql, placed.code, { token: placed.token })).rejects.toMatchObject({ status: 502, message: expect.stringContaining("has not been cancelled") });
+    await expect(cancelByCustomer(sql, placed.code, { token: placed.token })).rejects.toMatchObject({ status: 502, message: expect.stringContaining("has not been canceled") });
     expect((await orders())[0]).toMatchObject({ status: "open", refunded_cents: 0 });
-    expect(await sql`select 1 from emails where subject like '%cancelled%'`).toHaveLength(0);
+    expect(await sql`select 1 from emails where subject like '%canceled%'`).toHaveLength(0);
 
     square.refundsDown = false;
     const after = await cancelByCustomer(sql, placed.code, { token: placed.token });

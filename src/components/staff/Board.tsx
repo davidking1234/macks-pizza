@@ -309,8 +309,9 @@ export default function Board() {
         <button type="button" aria-pressed={layout === "columns"} onClick={() => chooseLayout(layout === "columns" ? "list" : "columns")}>
           Side by side
         </button>
-        <button type="button" aria-pressed={sound} onClick={toggleSound}>
-          {sound ? "Sound on" : "Sound off"}
+        {/* The label says what a tap does, so it is not a pressed/unpressed button; "on" keeps it highlighted while sound is on. */}
+        <button type="button" className={sound ? "on" : undefined} onClick={toggleSound}>
+          {sound ? "Turn sound off" : "Turn sound on"}
         </button>
         {day?.window && remaining.length > 0 && (
           <button type="button" className={allPaused ? "btn danger" : undefined} onClick={() => pauseOnline(!allPaused)}>

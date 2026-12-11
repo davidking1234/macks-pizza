@@ -23,7 +23,7 @@ describe("order progress", () => {
   });
 
   it("is ready when every pie is out or staff say it is done", () => {
-    expect(orderProgress(order(2, 0, 2))).toEqual({ step: 2, line: "Out of the oven and ready to collect." });
+    expect(orderProgress(order(2, 0, 2))).toEqual({ step: 2, line: "Out of the oven and ready to pick up." });
     expect(orderProgress(order(1, 0, 1, { kind: "walkIn" })).line).toBe("Out of the oven and ready.");
     expect(orderProgress(order(1, 0, 1, { kind: "dineIn" })).line).toBe("Your order is ready. Enjoy!");
     expect(orderProgress(order(0, 0, 0, { status: "done" }))).toEqual({ step: 2, line: "Your order is ready." });

@@ -1,6 +1,6 @@
 "use client";
 
-/** Who can sign in to the staff screens. Admins add people, change roles and hand out new passcodes. */
+/** Who can sign in to the staff screens. Admins add people, change roles and reset passwords. */
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -31,7 +31,7 @@ const roleHelp: Record<Role, string> = {
   admin: "also refunds, logins, switches, season and reports",
 };
 
-/** A passcode that was just made. It is shown once and then gone. */
+/** A temporary password that was just made. It is shown once and then gone. */
 interface Handout {
   name: string;
   username: string;
@@ -50,7 +50,7 @@ export default function Logins() {
   const [handout, setHandout] = useState<Handout | null>(null);
   const [busy, setBusy] = useState(false);
   /** The row being asked "are you sure?", and about what. */
-  const [asking, setAsking] = useState<{ id: string; what: "reset" | "off" | "role"; role?: Role } | null>(null);
+  const [asking, setAsking] = useState<{ id: string; what: "reset" | "off" } | null>(null);
 
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
@@ -84,8 +84,6 @@ export default function Logins() {
       const data = await api<Answer>(`/api/staff/logins/${login.id}`, changes);
       setLogins(data.staff);
       if (data.passcode) setHandout({ name: login.name, username: login.username, passcode: data.passcode, mustChange: true });
-      // After changing your own role, the screens you may open change too.
-      if (login.username === myUsername) reload();
     } catch (error) {
       setProblem(explain(error, reload));
     } finally {
@@ -101,7 +99,7 @@ export default function Logins() {
           {handout && (
             <div className="card handout" role="status">
               <h2>
-                Passcode for {handout.name} (sign-in name {handout.username})
+                {handout.mustChange ? "Temporary password" : "Password"} for {handout.name} (username {handout.username})
               </h2>
               <p className="passcode">{handout.passcode}</p>
               <p>
@@ -130,7 +128,7 @@ export default function Logins() {
                 <thead>
                   <tr>
                     <th>Name</th>
-                    <th>Sign-in name</th>
+                    <th>Username</th>
                     <th>Role</th>
                     <th>Active</th>
                     <th />
@@ -146,44 +144,42 @@ export default function Logins() {
                           {me && <span className="muted"> (you)</span>}
                           {login.isKitchen && <span className="chip togo">KITCHEN DEVICE</span>}
                         </td>
-                        <td data-label="Sign-in name">{login.username}</td>
+                        <td data-label="Username">{login.username}</td>
                         <td data-label="Role">
-                          <select
-                            className="input role"
-                            aria-label={`Role for ${login.name}`}
-                            value={login.role}
-                            disabled={busy}
-                            onChange={(event) => {
-                              const next = event.target.value as Role;
-                              // Changing your own role can lock you out of this screen, so ask first.
-                              if (me) setAsking({ id: login.id, what: "role", role: next });
-                              else void change(login, { role: next });
-                            }}
-                          >
-                            {(Object.keys(roleNames) as Role[]).map((key) => (
-                              <option key={key} value={key}>
-                                {roleNames[key]}
-                              </option>
-                            ))}
-                          </select>
+                          {me ? (
+                            // Your own role is not changed here, so nobody demotes themselves by accident.
+                            roleNames[login.role]
+                          ) : (
+                            <select
+                              className="input role"
+                              aria-label={`Role for ${login.name}`}
+                              value={login.role}
+                              disabled={busy}
+                              onChange={(event) => void change(login, { role: event.target.value as Role })}
+                            >
+                              {(Object.keys(roleNames) as Role[]).map((key) => (
+                                <option key={key} value={key}>
+                                  {roleNames[key]}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </td>
                         <td data-label="Active">
                           {login.active ? "Yes" : <b>Switched off</b>}
-                          {login.active && login.mustChangePassword && <span className="muted"> · has not signed in with the passcode yet</span>}
+                          {login.active && login.mustChangePassword && <span className="muted"> · has not signed in with the temporary password yet</span>}
                         </td>
                         <td className="row-actions">
                           {asking?.id === login.id ? (
                             <Confirm
                               question={
                                 asking.what === "reset"
-                                  ? `Give ${login.name} a new passcode? Their old password stops working and they are signed out everywhere.`
-                                  : asking.what === "role"
-                                    ? `Change your own role to ${roleNames[asking.role ?? login.role].toLowerCase()}? You will no longer be able to open this screen, and another admin will have to change it back.`
-                                    : `Switch off ${login.name}'s login? They are signed out and cannot sign in until it is switched back on.`
+                                  ? `Reset ${login.name}'s password? You get a temporary password to give them. Their old password stops working and they are signed out everywhere.`
+                                  : `Switch off ${login.name}'s login? They are signed out and cannot sign in until it is switched back on.`
                               }
-                              yes={asking.what === "reset" ? "Yes, new passcode" : asking.what === "role" ? "Yes, change my role" : "Yes, switch it off"}
+                              yes={asking.what === "reset" ? "Yes, reset it" : "Yes, switch it off"}
                               busy={busy}
-                              onYes={() => change(login, asking.what === "reset" ? { resetPassword: true } : asking.what === "role" ? { role: asking.role } : { active: false })}
+                              onYes={() => change(login, asking.what === "reset" ? { resetPassword: true } : { active: false })}
                               onNo={() => setAsking(null)}
                             />
                           ) : me ? (
@@ -191,7 +187,7 @@ export default function Logins() {
                           ) : (
                             <span className="actions">
                               <button type="button" className="btn" disabled={busy} onClick={() => setAsking({ id: login.id, what: "reset" })}>
-                                New passcode
+                                Reset password
                               </button>
                               {login.active ? (
                                 <button type="button" className="btn danger" disabled={busy} onClick={() => setAsking({ id: login.id, what: "off" })}>
@@ -215,14 +211,14 @@ export default function Logins() {
 
           <form className="card" onSubmit={add}>
             <h2>Add a login</h2>
-            <p className="help">You get a starting passcode to give to the person. They choose their own password the first time they sign in.</p>
+            <p className="help">You get a temporary password to give to the person. They choose their own password the first time they sign in.</p>
             <div className="fields two">
               <label className="field">
                 Name
                 <input className="input" value={name} onChange={(event) => setName(event.target.value)} required autoComplete="off" />
               </label>
               <label className="field">
-                Sign-in name
+                Username
                 <span className="hint">What they type to sign in. Letters, numbers, dots and dashes, no spaces.</span>
                 <input className="input" value={username} onChange={(event) => setUsername(event.target.value)} required autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} />
               </label>
@@ -244,7 +240,7 @@ export default function Logins() {
               <input type="checkbox" checked={isKitchen} onChange={(event) => setIsKitchen(event.target.checked)} />
               <div>
                 <b>Shared kitchen device</b>
-                <span>A login for a tablet in the kitchen that several people use. It keeps the passcode as its password and stays signed in.</span>
+                <span>A login for a tablet in the kitchen that several people use. It keeps the password it is given here and stays signed in.</span>
               </div>
             </label>
             {addProblem && (

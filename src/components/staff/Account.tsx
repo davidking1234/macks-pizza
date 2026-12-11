@@ -62,7 +62,7 @@ export default function Account() {
           <form className="card" onSubmit={submit} style={{ maxWidth: 480 }}>
             <h2>My password</h2>
             <p className="help">
-              You are signed in as {staff.name} (sign-in name <b>{staff.username}</b>).
+              You are signed in as {staff.name} (username <b>{staff.username}</b>).
               {staff.isKitchen && " This is the shared kitchen login: if you change its password, tell everyone who signs the kitchen devices in."}
             </p>
             <label className="field">

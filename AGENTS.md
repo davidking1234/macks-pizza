@@ -62,13 +62,13 @@ Three order modes:
 
 - Pick-up: online customers and phone orders entered by staff. Has a name and
   a pickup time to the minute. That minute is the customer's "number": they
-  must give it, not just their name, to collect. Online orders pay by card;
+  must give it, not just their name, to pick up. Online orders pay by card;
   phone orders pay at pickup. Staff may give a phone order any time, even one
   that is taken or full.
 - Dine-in: has a table number and no time choice. Today staff take the order
   and the party pays at the register or on a Square terminal at the table.
   Later, customers order and pay from their phone.
-- Walk-in: ordered at the counter to take away, table is "counter". Today
+- Walk-in: ordered at the counter for takeout, table is "counter". Today
   staff take the order; later customers can order and pay on their phone.
   Cash always means ordering face to face.
 
@@ -161,10 +161,13 @@ Online ordering:
 
 Ordering inside the restaurant:
 
-- Phone ordering for dine-in (a QR code per table) and walk-in is built in
-  full but is not a launch priority. Admin switches: dine-in phone ordering
-  on or off; and, when on, whether guests may pay on their phone or must pay
-  at the Square reader. The owner's boss (Bob) decides the settings.
+- Ordering from a guest's own phone, for dine-in (a QR code per table) and
+  walk-in, is built in full but is not a launch priority. Admin switches:
+  table ordering on or off; and, when on, whether guests may pay on their
+  phone or must pay at the Square reader. The owner's boss (Bob) decides the
+  settings. On screen these are "Table ordering" and "Counter ordering",
+  never "phone ordering": to the family a phone order is a customer who
+  calls.
 
 Staff:
 
@@ -207,8 +210,15 @@ Practice site:
     it for me") and the tour then moves on by itself; a step that only
     explains has "Next". No separate "Skip". If the screen will not take
     it, the tour moves on after a few seconds (`DONE_FOR_YOU_MS`).
-  - American wording: "a customer named Rivera calls", not "someone
-    called Rivera".
+  - American wording, with contractions, as people talk: "a customer
+    named Rivera calls", not "someone called Rivera"; "canceled", "pick
+    up", "takeout", "username", "temporary password", "check the box". A
+    button says what tapping it does ("Turn sound on"), not the state.
+  - He asked for a fresh-eyes review and "tightening up". What came of it:
+    the tour is 38 steps in 11 chapters (it was 59), about 15 minutes; the
+    story runs in the order it would happen (order, callback, oven, pay,
+    hand over); the tour changes screen by itself; a chapter started on
+    its own stops at its end and asks whether to go on.
 
 Working method:
 
@@ -426,13 +436,28 @@ Services:
     pair nobody has used. `start` in `Tour.tsx` decides. Never give a cast
     a surname from `LAST_NAMES` in the simulator.
   - Leaving the tour keeps the place (`paused`), and the welcome choice and
-    the Tour screen offer to carry on from it.
-  - A step that changes the practice site for a later step to put back (a
-    closed pickup time, paused ordering, mushrooms sold out, Friday's
-    limit, the employee view) says so with `leaves`, and the step that puts
-    it back with `restores`: the tour then puts it back itself (`putBack`)
-    when that step is skipped or the person leaves in between, so nobody
-    else finds the practice site with online ordering switched off.
+    the Tour screen offer to pick it up again. A chapter started from the
+    Tour screen's list is `solo`: at its end the tour stops and offers the
+    next chapter. While the welcome choice is up the card is not drawn
+    (`hold`).
+  - A step on another screen takes the person there itself. Only someone
+    who wanders off mid-step sees "This step is on the Settings screen"
+    with one button back.
+  - A step in two halves (tap it, then tap it again; type it, then Save)
+    is one step: `half` says when the first half is done and the card then
+    shows `halfText`; its button does both halves with a pause between
+    (`BETWEEN_MS`) so the person sees each. If such a step changes the
+    practice site and undoes it (`tidy`: a closed pickup time, paused
+    ordering, mushrooms sold out, the employee view), the tour puts it
+    back itself when the person leaves halfway. The one change that spans
+    two steps, Friday's limit, uses `leaves` and `restores` the same way.
+    Nobody must ever find the practice site with online ordering off.
+  - The card keeps clear of what it points at, of a bigger thing a step
+    names with `avoid` (the whole order, the whole Settings section), and
+    of the row of screens. On a phone, where it can only sit over the
+    target, it slides the page once so the target is just above it. A
+    step with `when` is left out where it makes no sense (Side by side on
+    a phone).
   - A step about an order's panel has `reveal`: the tour opens the panel
     once if it is not open, and if the person then closes it the card
     offers a button rather than opening it over and over.
@@ -440,7 +465,8 @@ Services:
     renaming a button or changing a screen, run
     `npx playwright test e2e/tour.spec.ts`: it takes the whole tour by hand
     and fails where a step no longer notices or the card covers the button.
-    When a screen gains something staff must know, add a step.
+    When a screen gains something staff must know, add a step, but keep
+    the tour short: the owner found 59 steps too many.
 
 ## Still to do
 

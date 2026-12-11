@@ -17,7 +17,7 @@ const shorthand: { title: string; codes: { code: string; means: string }[] }[] =
       { code: "P", means: "large pie" },
       { code: "Mp", means: "My Pie (personal size)" },
       { code: "Gf", means: "gluten free pie" },
-      { code: "2 P", means: "two the same" },
+      { code: "2 P", means: "two of the same" },
       { code: "white", means: "white pie" },
       { code: "yy  yn  ny", means: "white pie: garlic and seasoning, garlic only, seasoning only" },
       { code: "1/2", means: "what follows goes on one half; a second 1/2 starts the other half" },
@@ -94,7 +94,7 @@ const shorthand: { title: string; codes: { code: string; means: string }[] }[] =
       { code: "640", means: "pickup at 6:40" },
       { code: "Jones", means: "the name" },
       { code: "b2", means: "table B2 (eating in)" },
-      { code: "to go", means: "ordered at the counter to take away" },
+      { code: "to go", means: "takeout ordered at the counter" },
       { code: "paid", means: "already paid" },
       { code: "$56", means: "the amount, if ours is wrong" },
     ],
@@ -108,11 +108,12 @@ export default function TourPage() {
   const [busy, setBusy] = useState(-1);
   const [problem, setProblem] = useState("");
 
-  async function begin(chapter: number, fresh = false) {
-    setBusy(chapter);
+  /** The whole tour from the top, or one chapter on its own (the tour then stops and asks at the end of it). */
+  async function begin(chapter: number, whole = false) {
+    setBusy(whole ? -2 : chapter);
     setProblem("");
     try {
-      await tour.start(chapter, fresh);
+      await tour.start(chapter, whole, !whole);
       router.push(chapters[chapter].steps[0].path);
     } catch (error) {
       setProblem(problemMessage(error));
@@ -160,8 +161,8 @@ export default function TourPage() {
           <div className="card">
             <h2>The tour</h2>
             <p className="help">
-              About twenty minutes, hands on, or a chapter at a time. It sets the practice site to a pretend Friday at 6:15 PM, points at the real
-              buttons and waits while you use them. You can skip any step, go back, or leave and pick it up later.
+              About 15 minutes. It sets the practice site to a pretend Friday at 6:15 PM and points at the real buttons, one at a time. Every step has
+              a button that does it for you. You can go back, or leave and pick up where you left off.
             </p>
             {problem && (
               <p className="error" role="alert">
@@ -169,17 +170,17 @@ export default function TourPage() {
               </p>
             )}
             <div className="actions">
-              <button type="button" className={`btn${!tour.place && tour.paused ? "" : " primary"}`} disabled={busy >= 0} onClick={() => void begin(0, true)}>
-                {busy === 0 ? "Setting up a pretend Friday night…" : done > 0 || tour.place ? "Start again from the beginning" : "Start the tour"}
+              <button type="button" className={`btn${!tour.place && tour.paused ? "" : " primary"}`} disabled={busy !== -1} onClick={() => void begin(0, true)}>
+                {busy === -2 ? "Setting up a pretend Friday night…" : done > 0 || tour.place || tour.paused ? "Start the tour over" : "Start the tour"}
               </button>
               {!tour.place && tour.paused && (
-                <button type="button" className="btn primary" disabled={busy >= 0} onClick={() => void carryOn()}>
-                  Carry on where you left off (chapter {tour.paused.chapter + 1})
+                <button type="button" className="btn primary" disabled={busy !== -1} onClick={() => void carryOn()}>
+                  Pick up where you left off (chapter {tour.paused.chapter + 1}: {chapters[tour.paused.chapter].title})
                 </button>
               )}
               {tour.place && (
                 <span className="muted">
-                  You are part-way through chapter {tour.place.chapter + 1}. The tour card is on the screen it belongs to:{" "}
+                  You&apos;re partway through chapter {tour.place.chapter + 1}. The tour card is on the screen it belongs to:{" "}
                   <Link href={chapters[tour.place.chapter].steps[tour.place.step].path}>go there</Link>.
                 </span>
               )}
@@ -189,10 +190,8 @@ export default function TourPage() {
           <div className="card">
             <h2>Or one chapter at a time</h2>
             <p className="help">
-              {done === 0 ? "Each chapter stands on its own." : `You have finished ${done} of ${chapters.length} on this device.`} Starting the first chapter
-              clears the pretend Friday and makes a new one. The others carry on with the evening as it is, or make a new one if the practice site has
-              been moved off it. If someone else is in the middle of the tour, you join their evening with customers of your own, so neither of you
-              loses anything.
+              {done === 0 ? "Each chapter works on its own." : `You've finished ${done} of ${chapters.length} on this device.`} If someone else is taking
+              the tour at the same time, you each get your own pretend customers.
             </p>
             <ol className="chapters">
               {chapters.map((chapter, index) => (
@@ -207,8 +206,8 @@ export default function TourPage() {
                       {tour.finished.includes(chapter.id) && " Done."}
                     </span>
                   </span>
-                  <button type="button" className="btn" disabled={busy >= 0} onClick={() => void begin(index)} aria-label={`Start chapter ${index + 1}: ${chapter.title}`}>
-                    {busy === index ? "Starting…" : tour.finished.includes(chapter.id) ? "Again" : "Start"}
+                  <button type="button" className="btn" disabled={busy !== -1} onClick={() => void begin(index)} aria-label={`Start chapter ${index + 1}: ${chapter.title}`}>
+                    {busy === index ? "Starting…" : tour.finished.includes(chapter.id) ? "Start again" : "Start"}
                   </button>
                 </li>
               ))}
@@ -219,7 +218,7 @@ export default function TourPage() {
             <h2>Shorthand, to keep by the phone</h2>
             <p className="help">
               What to type in the box at the bottom of the board. Put <kbd>/</kbd> between pies, then the time and the name, for example{" "}
-              <kbd>P 1/2 pep / Mp ws wd 650 Kelly</kbd>. The line under the box shows what the site understood before you add it. A word it does not
+              <kbd>P 1/2 pep / Mp ws wd 650 Kelly</kbd>. The line under the box shows what the site understood before you add it. A word it doesn&apos;t
               know is kept beside the name, so nothing you type is lost.
             </p>
             {shorthand.map((group) => (

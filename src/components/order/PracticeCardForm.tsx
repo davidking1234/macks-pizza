@@ -54,7 +54,7 @@ export default function PracticeCardForm({ ref }: { ref: Ref<CardHandle> }) {
         />
         <Field
           className="col-span-2"
-          label="Expiry"
+          label="Expiration date"
           inputMode="numeric"
           autoComplete="off"
           placeholder="MM/YY"

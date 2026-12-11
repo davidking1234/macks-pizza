@@ -158,7 +158,7 @@ describe("cancelling", () => {
     expect(after.refunded).toBe(3000);
     expect((await loadDay(sql, FRIDAY)).orders[0].status).toBe("cancelled");
     const emails = await sql`select subject from emails order by created_at`;
-    expect(emails.at(-1)?.subject).toContain("cancelled");
+    expect(emails.at(-1)?.subject).toContain("canceled");
   });
 
   it("refuses a late cancel and a wrong link", async () => {

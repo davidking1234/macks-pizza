@@ -134,7 +134,7 @@ test("a new employee gets a passcode and must choose a password", async ({ page,
   await page.goto("/staff/logins");
   const form = page.locator("form", { hasText: "Add a login" });
   await form.getByLabel("Name", { exact: true }).fill("Sam Newhire");
-  await form.getByLabel(/^Sign-in name/).fill("sam");
+  await form.getByLabel(/^Username/).fill("sam");
   await form.getByRole("button", { name: "Add the login" }).click();
   const passcode = (await page.locator(".passcode").innerText()).trim();
   expect(passcode).toMatch(/^[a-z]+-\d{4}-[a-z]+-[a-z]+$/);
@@ -142,13 +142,13 @@ test("a new employee gets a passcode and must choose a password", async ({ page,
   const context = await browser.newContext();
   const sam = await context.newPage();
   await sam.goto("/staff");
-  await sam.getByLabel("Sign-in name").fill("sam");
+  await sam.getByLabel("Username").fill("sam");
   await sam.getByLabel("Password").fill(passcode);
   await sam.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(sam.getByRole("heading", { name: "Welcome, Sam" })).toBeVisible();
   // Until Sam chooses a password, the passcode opens nothing else.
   expect((await context.request.get("/api/staff/board")).status()).toBe(403);
-  await sam.getByLabel("The passcode you were given").fill(passcode);
+  await sam.getByLabel("The temporary password you were given").fill(passcode);
   await sam.getByLabel("New password", { exact: true }).fill("pepperoni-slice-9");
   await sam.getByLabel("New password again").fill("pepperoni-slice-9");
   await sam.getByRole("button", { name: "Save and continue" }).click();

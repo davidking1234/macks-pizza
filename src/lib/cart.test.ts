@@ -339,7 +339,7 @@ describe("the practice card form", () => {
     const card = { number: "4111 1111 1111 1111", expiry: "12/30", cvc: "111", zip: "08247" };
     expect(cardProblem(card)).toBeUndefined();
     expect(cardProblem({ ...card, number: "4111" })).toMatch(/card number/);
-    expect(cardProblem({ ...card, expiry: "13/30" })).toMatch(/expiry/);
+    expect(cardProblem({ ...card, expiry: "13/30" })).toMatch(/expiration/);
     expect(cardProblem({ ...card, cvc: "1" })).toMatch(/security code/);
     expect(cardProblem({ ...card, zip: "0824" })).toMatch(/ZIP/);
   });

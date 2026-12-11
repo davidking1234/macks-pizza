@@ -45,7 +45,7 @@ export function confirmationEmail(order: EmailOrder, cancelCutoffMinutes: number
   const money = [`Total: ${formatMoney(order.total)}${order.tip > 0 ? ` (includes ${formatMoney(order.tip)} tip)` : ""}`, "Paid by card. Prices include sales tax."];
   const where =
     order.kind === "pickup"
-      ? `Your pickup number is ${formatClock(order.time).replace(/ [AP]M$/, "")}.\n\nPlease give that number and your name when you collect. Your order will be ready at ${when}.`
+      ? `Your pickup number is ${formatClock(order.time).replace(/ [AP]M$/, "")}.\n\nPlease give that number and your name when you pick up. Your order will be ready at ${when}.`
       : order.kind === "dineIn"
         ? `We are making your order now and will bring it to table ${order.table?.toUpperCase()}.`
         : `We are making your order now. It should be ready at the counter around ${formatClock(order.time)}.`;
@@ -72,7 +72,7 @@ export function cancelledEmail(order: EmailOrder, refundCents: number, paidByCar
         ? "Your card payment had already been refunded."
         : "You were not charged.";
   return {
-    subject: "Your Mack's order was cancelled",
-    body: `Hi ${order.name},\n\nYour order for ${formatClock(order.time)} on ${formatDay(order.date)} has been cancelled.\n\n${refund}\n\nQuestions? Call us at ${site.phone.display}.\n\n${signature}\n`,
+    subject: "Your Mack's order was canceled",
+    body: `Hi ${order.name},\n\nYour order for ${formatClock(order.time)} on ${formatDay(order.date)} has been canceled.\n\n${refund}\n\nQuestions? Call us at ${site.phone.display}.\n\n${signature}\n`,
   };
 }

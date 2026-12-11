@@ -64,7 +64,7 @@ export default function Privacy() {
         <LegalList>
           <li>to make your order and hand it to the right person;</li>
           <li>to reach you about your order, and to email your confirmation, a cancellation notice, or a link to reset your password;</li>
-          <li>to refund you if an order is cancelled;</li>
+          <li>to refund you if an order is canceled;</li>
           <li>to show you your past orders and fill in your details at checkout, if you have an account;</li>
           <li>to keep the sales and tax records a business has to keep;</li>
           <li>to keep the site secure and stop misuse.</li>

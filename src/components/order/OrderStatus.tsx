@@ -151,11 +151,11 @@ export default function OrderStatus() {
 
   return (
     <OrderPage narrow>
-      <PageTitle>{cancelled ? "Order cancelled" : pickup ? "Thank you! Your order is in." : "Thank you! The kitchen has your order."}</PageTitle>
+      <PageTitle>{cancelled ? "Order canceled" : pickup ? "Thank you! Your order is in." : "Thank you! The kitchen has your order."}</PageTitle>
 
       {cancelled && (
         <Notice tone="good" className="mt-6 text-lg">
-          This order has been cancelled.{" "}
+          This order has been canceled.{" "}
           {order.refunded > 0
             ? `${formatMoney(order.refunded)} has been refunded to your card. It can take a few days to show on your statement.`
             : order.paid
@@ -180,7 +180,7 @@ export default function OrderStatus() {
             <p className="mt-3 text-xl">
               {formatDay(order.date)} at {formatClock(order.time)}
             </p>
-            {!cancelled && <p className="mt-3 text-xl font-bold">Give this number and your name when you collect.</p>}
+            {!cancelled && <p className="mt-3 text-xl font-bold">Give this number and your name when you pick up.</p>}
           </>
         ) : order.kind === "dineIn" ? (
           <>
@@ -192,7 +192,7 @@ export default function OrderStatus() {
           <>
             <Eyebrow>Order for</Eyebrow>
             <p className="mt-3 font-heading text-5xl font-bold leading-tight text-navy [overflow-wrap:anywhere]">{order.name}</p>
-            <p className="mt-3 text-xl">Collect at the counter. It should be ready around {formatClock(order.time)}.</p>
+            <p className="mt-3 text-xl">Pick up at the counter. It should be ready around {formatClock(order.time)}.</p>
           </>
         )}
         <p className="mt-3 text-base text-charcoal/75">
@@ -270,7 +270,7 @@ export default function OrderStatus() {
       </Panel>
 
       <Panel className="mt-5">
-        <PanelTitle>{pickup ? "Where to collect" : "Mack\u2019s Pizza"}</PanelTitle>
+        <PanelTitle>{pickup ? "Where to pick up" : "Mack\u2019s Pizza"}</PanelTitle>
         <p className="mt-2">
           {site.address.street}, {site.address.cityStateZip}
           <br />
@@ -300,7 +300,7 @@ export default function OrderStatus() {
                 )}
                 <div className="mt-4 flex flex-wrap gap-3">
                   <Button look="danger" disabled={cancelling} onClick={() => void cancel()}>
-                    {cancelling ? "Cancelling…" : "Yes, cancel my order"}
+                    {cancelling ? "Canceling…" : "Yes, cancel my order"}
                   </Button>
                   <Button look="secondary" disabled={cancelling} onClick={() => setConfirming(false)}>
                     Keep my order

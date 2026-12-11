@@ -32,7 +32,7 @@ function explain(error: unknown, password: string): Pick<Health, "problem" | "co
     return { code, problem: "The database refused the password in the address." };
   }
   if (/tenant or user not found/i.test(message)) {
-    return { code, problem: "The database did not recognise the name in the address. Copy the address again from the Transaction pooler section." };
+    return { code, problem: "The database did not recognize the name in the address. Copy the address again from the Transaction pooler section." };
   }
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") return { code, problem: "The server name in the address could not be found." };
   if (code === "ENETUNREACH" || code === "EHOSTUNREACH" || code === "EADDRNOTAVAIL") {

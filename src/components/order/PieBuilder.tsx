@@ -246,7 +246,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
             <Panel>
               <fieldset>
                 <legend className="font-heading text-xl font-bold text-navy">Comes with</legend>
-                <p className="mt-1 text-base text-charcoal/75">Untick anything you do not want.</p>
+                <p className="mt-1 text-base text-charcoal/75">Uncheck anything you do not want.</p>
                 <div className="mt-2 grid gap-x-6 sm:grid-cols-2">
                   {included.map((name) => (
                     <Tick key={name} checked={!pie.without.includes(name)} onChange={(keep) => setPie(setWithout(pie, name, !keep))}>
@@ -378,7 +378,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
               Sorry, {sizeGone ? sizes.find((size) => size.id === pie.size)?.name : styleName(styleGone!)} is sold out today. Please choose another.
             </Notice>
           )}
-          {toppingGone && <Notice tone="problem">Sorry, {toppingGone} is sold out today. Please take it off to carry on.</Notice>}
+          {toppingGone && <Notice tone="problem">Sorry, {toppingGone} is sold out today. Please take it off to continue.</Notice>}
         </div>
 
         <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">

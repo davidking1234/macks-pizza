@@ -418,13 +418,13 @@ function MenuView({
         <div>
           <PageTitle>{titles[kind]}</PageTitle>
           <p className="mt-2 text-xl">
-            {where.kind === "pickup" && <>Collect from {site.address.street}. Pay by card when you order.</>}
+            {where.kind === "pickup" && <>Pick up at {site.address.street}. Pay by card when you order.</>}
             {where.kind === "dineIn" && (
               <>
                 You are at <strong>{tableName(where.table)}</strong>. {look.payOnPhone ? "Pay by card when you order." : "Order here and pay your server."}
               </>
             )}
-            {where.kind === "walkIn" && <>To take away. Pay by card when you order.</>}
+            {where.kind === "walkIn" && <>For takeout. Pay by card when you order.</>}
           </p>
         </div>
         {/* Who is signed in is not known until the server answers: the link keeps its place meanwhile. */}

@@ -47,6 +47,7 @@
   background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 7px; padding: 7px 11px; font-size: 14px; text-decoration: none;
 }
 .staff .tools select option { color: var(--ink); }
+.staff .tools .viewas { display: flex; align-items: center; gap: 6px; color: #dbe6ec; font-size: 13px; white-space: nowrap; }
 .staff .tools button:hover, .staff .tools a:hover { background: rgba(255, 255, 255, 0.2); }
 .staff .tools button[aria-pressed="true"], .staff .tools a[aria-current="page"] { background: #fff; color: var(--navy); font-weight: 700; }
 .staff .nav { background: #0f2a38; padding: 0 10px; display: flex; gap: 2px; overflow-x: auto; }
@@ -58,7 +59,7 @@
 }
 .staff .btn.primary { background: var(--navy); color: #fff; font-weight: 700; }
 .staff .btn.danger { border-color: var(--out); color: var(--out); }
-.staff .daybar button[aria-pressed="true"] { background: var(--navy); color: #fff; font-weight: 700; }
+.staff .daybar button[aria-pressed="true"], .staff .daybar button.on { background: var(--navy); color: #fff; font-weight: 700; }
 .staff .daybar .day { font-weight: 700; font-size: 15px; white-space: nowrap; }
 .staff .notice { background: #fff6d6; border-bottom: 1px solid #e8d48a; padding: 7px 12px; font-size: 14px; }
 .staff .notice.bad { background: #fde8e8; border-color: #f0b4b4; color: #8a1c1c; }
@@ -363,7 +364,7 @@
 .staff .tour-card.done .tour-top { background: var(--online); }
 .staff .tour-chapter { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; flex: 1; }
 .staff .tour-count { flex: 1; font-size: 12px; color: var(--muted, #5b6770); white-space: nowrap; }
-.staff .tour-note { position: fixed; right: 12px; bottom: 12px; z-index: 60; width: min(340px, calc(100vw - 24px)); background: #fff; border: 2px solid var(--navy); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); padding: 12px 14px; font-size: 15px; line-height: 1.45; }
+.staff .tour-note { position: fixed; right: 12px; top: 100px; z-index: 60; width: min(340px, calc(100vw - 24px)); background: #fff; border: 2px solid var(--navy); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); padding: 12px 14px; font-size: 15px; line-height: 1.45; }
 .staff .tour-note h2 { margin: 0 0 6px; font-size: 17px; font-weight: 700; }
 .staff .tour-note p { margin: 0 0 9px; }
 .staff .tour-x { position: absolute; top: 6px; right: 8px; background: transparent; color: #dbe6ec; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 6px; font-size: 12px; padding: 3px 8px; }
@@ -377,6 +378,10 @@
 .staff .tour-body li { margin-bottom: 3px; }
 .staff .tour-tick { color: var(--online); }
 .staff .tour-already { color: var(--muted); font-style: italic; }
+.staff .tour-half { background: #e8f5ec; border: 1px solid #b7dcc3; border-radius: 8px; padding: 7px 10px; font-weight: 600; }
+.staff .tour-half span { color: var(--online); }
+.staff .tour-body ol { margin: 0 0 9px; padding-left: 22px; list-style: decimal; }
+.staff .tour-body ol li { margin-bottom: 4px; }
 .staff kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.93em; background: #fff6d6; border: 1px solid #e8d48a; border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
 .staff .tour-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px 12px; align-items: center; }
 .staff .tour-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(15, 25, 32, 0.55); display: flex; align-items: center; justify-content: center; padding: 14px; overflow-y: auto; }

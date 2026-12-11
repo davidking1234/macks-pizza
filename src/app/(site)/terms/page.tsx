@@ -56,7 +56,7 @@ export default function Terms() {
       <LegalSection number={3} title="Your pickup number">
         <p>
           When you order for pickup you are given a time to the minute, such as 6:32. That time is your pickup number. Please give the number
-          and your name when you collect. At busy times two orders may share a number. We make your pies to be ready at that time.
+          and your name when you pick up. At busy times two orders may share a number. We make your pies to be ready at that time.
         </p>
       </LegalSection>
 
@@ -83,19 +83,19 @@ export default function Terms() {
         </p>
       </LegalSection>
 
-      <LegalSection number={6} title="Changing or cancelling an order, and refunds">
+      <LegalSection number={6} title="Changing or canceling an order, and refunds">
         <LegalList>
           <li>
             You can cancel a pickup order online, for a full refund including any tip, up to the cut-off shown on your confirmation
             (normally two hours before your pickup time).
           </li>
           <li>
-            After the cut-off we may already be making your order, so it can no longer be cancelled online. Please call {phone} and we will do
+            After the cut-off we may already be making your order, so it can no longer be canceled online. Please call {phone} and we will do
             what we can.
           </li>
           <li>To change an order, please call us.</li>
           <li>
-            Refunds go back to the card you paid with. We send them straight away; your bank may take a few business days to show the money.
+            Refunds go back to the card you paid with. We send them right away; your bank may take a few business days to show the money.
           </li>
         </LegalList>
       </LegalSection>
@@ -103,7 +103,7 @@ export default function Terms() {
       <LegalSection number={7} title="Late pickups">
         <p>
           Pizza is best straight from the oven. If you are running late we will hold your order until we close that day, but we cannot remake
-          or refund an order because it was collected late or not collected.
+          or refund an order because it was picked up late or not picked up.
         </p>
       </LegalSection>
 
@@ -131,7 +131,7 @@ export default function Terms() {
       <LegalSection number={11} title="Using the website fairly">
         <p>Please do not:</p>
         <LegalList>
-          <li>place orders you do not mean to collect, or orders in someone else&rsquo;s name without their say-so;</li>
+          <li>place orders you do not mean to pick up, or orders in someone else&rsquo;s name without their say-so;</li>
           <li>use a card without the cardholder&rsquo;s permission;</li>
           <li>try to get into parts of the site that are not meant for you, or to disrupt or overload it;</li>
           <li>collect information from the site with automated tools.</li>

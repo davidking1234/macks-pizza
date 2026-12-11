@@ -35,7 +35,7 @@ function paidWords(order: HistoryOrder): string {
 }
 
 function statusWords(order: HistoryOrder): string {
-  if (order.status === "cancelled") return "Cancelled";
+  if (order.status === "cancelled") return "Canceled";
   if (order.status === "done") return "Done";
   const lines = order.items.filter((item) => item.pies > 0);
   if (lines.length > 0 && lines.every((item) => item.stage === "out")) return "Out of the oven";
@@ -159,7 +159,7 @@ export default function Orders() {
               {totals.cancelled > 0 && (
                 <div className="tile">
                   <b>{totals.cancelled}</b>
-                  cancelled
+                  canceled
                 </div>
               )}
             </div>

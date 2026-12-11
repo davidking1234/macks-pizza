@@ -36,7 +36,7 @@ export async function welcome(page: Page, choice: RegExp): Promise<void> {
 /** Signs in on the staff page, as a boss by default. */
 export async function signIn(page: Page, username = "david"): Promise<void> {
   await page.goto("/staff");
-  await page.getByLabel("Sign-in name").fill(username);
+  await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   // The practice site offers the tour straight after signing in.

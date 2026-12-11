@@ -216,7 +216,7 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
         </Button>
         <PageTitle>Checkout</PageTitle>
         {where.kind === "dineIn" && <p className="mt-2 text-xl">Ordering for {tableName(where.table)}. Your order goes straight to the kitchen.</p>}
-        {where.kind === "walkIn" && <p className="mt-2 text-xl">Ordering at the counter, to take away.</p>}
+        {where.kind === "walkIn" && <p className="mt-2 text-xl">Ordering at the counter, for takeout.</p>}
 
         <div className="mt-6 space-y-5">
           <Panel>

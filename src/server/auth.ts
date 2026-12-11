@@ -129,12 +129,12 @@ export async function loginStaff(
 
   // The shared practice sign-in does not exist on the real site, whatever the database holds.
   const shared = username === PRACTICE_LOGIN.username;
-  if (shared && !(await isPractice(sql))) throw new ApiError(401, "That name and password do not match.");
+  if (shared && !(await isPractice(sql))) throw new ApiError(401, "That username and password do not match.");
 
   let [staff] = await sql<{ id: string; password_hash: string; is_kitchen: boolean }[]>`
     select id, password_hash, is_kitchen from staff where username = ${username} and active`;
   if (!staff || !(await verifyPassword(password, staff.password_hash))) {
-    if (!shared || password !== PRACTICE_LOGIN.password) throw new ApiError(401, "That name and password do not match.");
+    if (!shared || password !== PRACTICE_LOGIN.password) throw new ApiError(401, "That username and password do not match.");
     // On the practice site it is made on first use, and put right again if someone changed it.
     [staff] = await sql<{ id: string; password_hash: string; is_kitchen: boolean }[]>`
       insert into staff (name, username, role, is_kitchen, password_hash, must_change_password)
@@ -231,10 +231,10 @@ export async function createStaff(
   const username = cleanUsername(input.username);
   const role = input.role as Role;
   if (!name) throw bad("Please give a name.");
-  if (!/^[a-z0-9._-]{2,40}$/.test(username)) throw bad("Sign-in names use letters, numbers, dots and dashes only.");
+  if (!/^[a-z0-9._-]{2,40}$/.test(username)) throw bad("Usernames use letters, numbers, dots and dashes only.");
   if (!roles.includes(role)) throw bad("Please choose a role.");
   const [taken] = await sql`select 1 from staff where username = ${username}`;
-  if (taken) throw bad("That sign-in name is already used.");
+  if (taken) throw bad("That username is already taken.");
   const [row] = await sql<{ id: string }[]>`
     insert into staff (name, username, role, is_kitchen, password_hash, must_change_password)
     values (${name}, ${username}, ${role}, ${input.isKitchen ?? false}, ${await hashPassword(checkPassword(input.password))},

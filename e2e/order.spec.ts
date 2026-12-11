@@ -151,12 +151,12 @@ test("an order for tomorrow can be cancelled from its own page and is refunded",
 
   await page.getByRole("button", { name: "Cancel this order" }).click();
   await page.getByRole("button", { name: "Yes, cancel my order" }).click();
-  await expect(page.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Order canceled" })).toBeVisible();
   await expect(page.getByText(/has been refunded to your card/)).toBeVisible();
 
   // The link in the email still opens the page, now showing it cancelled.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Order canceled" })).toBeVisible();
 });
 
 test("a customer makes an account, orders with details filled in, and cancels from the account", async ({ page }) => {
@@ -194,7 +194,7 @@ test("a customer makes an account, orders with details filled in, and cancels fr
 
   await page.getByRole("button", { name: /^Cancel order/ }).click();
   await page.getByRole("button", { name: "Yes, cancel my order" }).click();
-  await expect(page.getByText(/Cancelled, \$\d+ refunded/)).toBeVisible();
+  await expect(page.getByText(/Canceled, \$\d+ refunded/)).toBeVisible();
 
   // Signing out, the order can no longer be opened without its link.
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -207,7 +207,7 @@ test("a customer makes an account, orders with details filled in, and cancels fr
   await page.getByLabel("Password").fill("pizza-pie-1");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "My Account" })).toBeVisible();
-  await expect(page.getByText(/Cancelled, \$\d+ refunded/)).toBeVisible();
+  await expect(page.getByText(/Canceled, \$\d+ refunded/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

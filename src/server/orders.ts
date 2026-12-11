@@ -875,20 +875,20 @@ export async function cancelByCustomer(sql: Sql, code: string, access: { token?:
   const [changed] = await sql`
     update orders set status = 'cancelled', cancelled_at = now(), updated_at = now()
     where id = ${found.row.id} and status = 'open' returning id`;
-  if (!changed) throw new ApiError(409, "This order can no longer be cancelled online. Please call us.");
+  if (!changed) throw new ApiError(409, "This order can no longer be canceled online. Please call us.");
   let refunded = 0;
   try {
-    refunded = await refundRemaining(sql, found.row, current, "Cancelled online by the customer");
+    refunded = await refundRemaining(sql, found.row, current, "Canceled online by the customer");
   } catch (error) {
     // No refund, no cancellation: the order goes back on the board and the customer is told.
     await sql`update orders set status = 'open', cancelled_at = null, updated_at = now() where id = ${found.row.id} and status = 'cancelled'`;
-    await logActivity(sql, "system", "could not refund, so the order was not cancelled", found.row.id, { error: String(error) });
-    throw new ApiError(502, "We could not refund your card just now, so your order has not been cancelled. Please try again in a minute, or call us at (609) 368-6224.");
+    await logActivity(sql, "system", "could not refund, so the order was not canceled", found.row.id, { error: String(error) });
+    throw new ApiError(502, "We could not refund your card just now, so your order has not been canceled. Please try again in a minute, or call us at (609) 368-6224.");
   }
   if (found.row.email) {
     await saveEmail(sql, { to: found.row.email, ...cancelledEmail(emailOrder(found.row, found.order), refunded, Boolean(found.row.paid && found.row.square_payment_id)), orderId: found.row.id });
   }
-  await logActivity(sql, `customer ${found.row.name ?? ""}`, "cancelled online", found.row.id, { refunded });
+  await logActivity(sql, `customer ${found.row.name ?? ""}`, "canceled online", found.row.id, { refunded });
   return getCustomerOrder(sql, code, access);
 }
 
@@ -981,7 +981,7 @@ export function shorthandFor(order: BoardOrder): string {
 /** Replaces an order's items and details with newly typed shorthand. */
 export async function editStaffOrder(sql: Sql, id: string, input: { text: string; actor: Actor }): Promise<BoardOrder> {
   const found = await findOrder(sql, id);
-  if (found.row.status === "cancelled") throw bad("That order was cancelled.");
+  if (found.row.status === "cancelled") throw bad("That order was canceled.");
   const current = await clockNow(sql);
   const settings = await getSettings(sql);
   const fields = readStaffOrder(input.text, found.row.service_date, current, settings, found.row.time_min);
@@ -1083,16 +1083,16 @@ export async function cancelByStaff(sql: Sql, id: string, actor: Actor): Promise
   // The money goes back first. If the refund fails the order stays as it was.
   let refunded = 0;
   try {
-    if (owed > 0) refunded = await refundRemaining(sql, found.row, current, `Cancelled by ${actor.name}`);
+    if (owed > 0) refunded = await refundRemaining(sql, found.row, current, `Canceled by ${actor.name}`);
   } catch (error) {
     await logActivity(sql, actor.name, "tried to cancel, but the refund failed", id, { error: String(error) });
-    throw new ApiError(502, "The refund did not go through, so the order has not been cancelled. Please try again, or refund it in Square.");
+    throw new ApiError(502, "The refund did not go through, so the order has not been canceled. Please try again, or refund it in Square.");
   }
   await sql`update orders set status = 'cancelled', cancelled_at = coalesce(cancelled_at, now()), updated_at = now() where id = ${id}`;
   if (found.row.email && found.row.source === "online") {
     await saveEmail(sql, { to: found.row.email, ...cancelledEmail(emailOrder(found.row, found.order), refunded, Boolean(found.row.paid && found.row.square_payment_id)), orderId: id });
   }
-  await logActivity(sql, actor.name, "cancelled an order", id, { refunded });
+  await logActivity(sql, actor.name, "canceled an order", id, { refunded });
 }
 
 /** Admin: refunds part or all of a card payment without cancelling. */

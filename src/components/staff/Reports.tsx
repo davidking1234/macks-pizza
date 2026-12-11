@@ -139,11 +139,11 @@ export default function Reports() {
                     <b>{share(totals.online, totals.orders)}</b>ordered online
                   </div>
                   <div className="tile">
-                    <b>{totals.cancelled}</b>cancelled
+                    <b>{totals.cancelled}</b>canceled
                   </div>
                 </div>
                 <p className="help" style={{ margin: "10px 0 0" }}>
-                  Sales are the money taken, tips included, after refunds. Cancelled orders are counted on their own and add no money.
+                  Sales are the money taken, tips included, after refunds. Canceled orders are counted on their own and add no money.
                 </p>
               </div>
 
@@ -163,7 +163,7 @@ export default function Reports() {
                           <th className="num">Tips</th>
                           <th className="num">Refunded</th>
                           <th className="num">Online</th>
-                          <th className="num">Cancelled</th>
+                          <th className="num">Canceled</th>
                         </tr>
                       </thead>
                       <tbody>

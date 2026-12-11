@@ -5,7 +5,7 @@ import { getOrderStart } from "@/server/site-status";
 
 export const metadata: Metadata = {
   title: "Order for Pickup",
-  description: "Order Mack's pizza online and collect it at 83rd and 3rd in Stone Harbor.",
+  description: "Order Mack's pizza online and pick it up at 83rd and 3rd in Stone Harbor.",
 };
 
 /**

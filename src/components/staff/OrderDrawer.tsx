@@ -89,7 +89,7 @@ export default function OrderDrawer({
             <p className="muted" style={{ margin: "2px 0 0" }}>
               {formatDay(order.date)} · {order.kind === "pickup" ? "Pickup" : order.kind === "dineIn" ? "Dine-in" : "Walk-in"} ·{" "}
               {order.source === "online" ? "ordered online" : "entered by staff"}
-              {cancelled && " · CANCELLED"}
+              {cancelled && " · CANCELED"}
             </p>
             {(order.phone || order.email) && (
               <p style={{ margin: "6px 0 0" }}>
@@ -133,7 +133,7 @@ export default function OrderDrawer({
                 <label className="field">
                   Change the order
                   <span className="hint">
-                    One pie per line, with the time and name on the last line.
+                    One item per line, with the pickup time and name after the last pie.
                     {order.source === "online" && " For an online order, changes here are for the kitchen: the customer has already paid."}
                   </span>
                   <textarea className="input" value={text} onChange={(event) => setText(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} />

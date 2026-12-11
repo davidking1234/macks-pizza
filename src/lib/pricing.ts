@@ -99,8 +99,9 @@ export function priceOrder(items: OrderItem[]): Price {
   );
 }
 
-/** "$34" or "$34.50". */
+/** "$34", "$34.50" or "$8,374". */
 export function formatMoney(cents: number): string {
   const dollars = cents / 100;
-  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+  const digits = Number.isInteger(dollars) ? 0 : 2;
+  return `$${dollars.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }

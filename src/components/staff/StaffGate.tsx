@@ -123,7 +123,7 @@ export default function StaffGate({ children }: { children: ReactNode }) {
     return (
       <div className="signin">
         <div className="card">
-          <h1>Mack&apos;s staff</h1>
+          <h1>Mack&apos;s order board</h1>
           <p className="error">{problem}</p>
           <button className="btn" onClick={reload}>
             Try again
@@ -163,7 +163,7 @@ export default function StaffGate({ children }: { children: ReactNode }) {
   // including the screens Next keeps hidden to come back to.
   return (
     <StaffContext.Provider value={staff}>
-      <TourProvider practice={me.practice}>
+      <TourProvider practice={me.practice} hold={greet && me.practice}>
         <Fragment key={whoIs(me)}>{children}</Fragment>
         {greet && me.practice && <Welcome name={user.name} onDone={() => setGreet(false)} />}
       </TourProvider>
@@ -217,18 +217,18 @@ function SignIn({ practice, onDone }: { practice: boolean; onDone: () => void })
     <div className="signin">
       <form className="card" onSubmit={submit}>
         <h1>
-          Mack&apos;s staff {practice && <span className="practice">PRACTICE</span>}
+          Mack&apos;s order board {practice && <span className="practice">PRACTICE</span>}
         </h1>
         {practice ? (
           <p className="practice-hint">
-            This is the practice site. Everything on it is pretend. The sign-in everyone shares (name <b>{PRACTICE_LOGIN.username}</b>, password{" "}
-            <b>{PRACTICE_LOGIN.password}</b>) is filled in for you: just press <b>Sign in</b>.
+            This is the practice site, and everything on it is pretend. The practice username (<b>{PRACTICE_LOGIN.username}</b>) and password (
+            <b>{PRACTICE_LOGIN.password}</b>) are already filled in. Just press <b>Sign in</b>.
           </p>
         ) : (
           <p className="help muted">Sign in to see the order board.</p>
         )}
         <label className="field">
-          Sign-in name
+          Username
           <input className="input" value={username} onChange={(event) => setUsername(event.target.value)} autoCapitalize="none" autoCorrect="off" autoComplete="username" required />
         </label>
         <label className="field">
@@ -272,7 +272,7 @@ function NewPassword({ name, onDone }: { name: string; onDone: () => void }) {
         <h1>Welcome, {name.split(" ")[0]}</h1>
         <p className="help muted">Please choose your own password before you start. At least 8 characters.</p>
         <label className="field">
-          The passcode you were given
+          The temporary password you were given
           <input className="input" type="password" value={current} onChange={(event) => setCurrent(event.target.value)} autoComplete="current-password" required />
         </label>
         <label className="field">
@@ -309,16 +309,16 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
 
   const ways: { way: Way; title: string; about: string; busy: string }[] = [
     ...(begun
-      ? [{ way: "on" as const, title: "Carry on with the tour", about: `Pick up where you left off, in chapter ${begun.chapter + 1}: ${chapters[begun.chapter].title}.`, busy: "Finding your place…" }]
+      ? [{ way: "on" as const, title: "Pick up where you left off", about: `Chapter ${begun.chapter + 1}: ${chapters[begun.chapter].title}.`, busy: "Finding your place…" }]
       : []),
     {
       way: "tour",
-      title: begun ? "Start the tour again from the beginning" : tour.finished.length > 0 ? "Take the tour again" : "Take the tour",
-      about: "About twenty minutes, or one chapter at a time. It shows you each button on a pretend Friday night, and can press them for you.",
+      title: begun ? "Start the tour over" : tour.finished.length > 0 ? "Take the tour again" : "Take the tour",
+      about: "About 15 minutes. It shows you each button on a pretend Friday night, and can press it for you.",
       busy: "Setting up a pretend Friday night…",
     },
-    { way: "friday", title: "Start a busy Friday night", about: "No tour. Pretend orders keep arriving by themselves, and you are the kitchen.", busy: "Starting a busy Friday…" },
-    { way: "board", title: "Go straight to the board", about: "Look around on your own, with the site just as the last person left it.", busy: "" },
+    { way: "friday", title: "Start a busy Friday night", about: "No tour. Pretend orders keep arriving by themselves, and you're the kitchen.", busy: "Starting a busy Friday…" },
+    { way: "board", title: "Go straight to the board", about: "No tour. Look around on your own.", busy: "" },
   ];
 
   async function go(event: FormEvent) {
@@ -347,7 +347,7 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
       <div className="tour-welcome card" role="dialog" aria-modal="true" aria-label="Welcome" ref={box}>
         <h1>Welcome{name === PRACTICE_LOGIN.name ? "" : `, ${first}`}</h1>
         <p>
-          This is the practice copy of the Mack&apos;s ordering system. Every order on it is made up and no real money moves, so you cannot break
+          This is a practice copy of Mack&apos;s ordering system. Every order on it is made up and no real money moves, so you can&apos;t break
           anything.
         </p>
         <form onSubmit={go}>
@@ -372,7 +372,9 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
             <button className="btn primary" disabled={busy}>
               {busy ? ways.find((one) => one.way === way)?.busy || "Continue" : "Continue"}
             </button>
-            <span className="help">The tour is always under <b>Tour</b> in the top row.</span>
+            <span className="help">
+              The tour, and single chapters, are always under <b>Tour</b> in the top row.
+            </span>
           </div>
         </form>
       </div>
@@ -399,10 +401,6 @@ export function StaffFrame({ children, bar }: { children: ReactNode; bar?: React
   const pathname = usePathname();
 
   async function switchRole(role: string) {
-    if (role === "customer") {
-      window.open("/order", "_blank");
-      return;
-    }
     await api("/api/staff/role", { role: role === staff.realRole ? null : role }).catch(() => {});
     staff.reload();
   }
@@ -422,16 +420,23 @@ export function StaffFrame({ children, bar }: { children: ReactNode; bar?: React
         {bar}
         <div className="tools">
           {staff.realRole !== "employee" && (
-            <select aria-label="See the site as" value={staff.role} onChange={(event) => switchRole(event.target.value)}>
-              {(["admin", "manager", "employee"] as Role[])
-                .filter((role) => rank[role] <= rank[staff.realRole])
-                .map((role) => (
-                  <option key={role} value={role}>
-                    {staff.name.split(" ")[0]}: {roleNames[role]}
-                  </option>
-                ))}
-              <option value="customer">Open the customer site</option>
-            </select>
+            <a className="site-link" href="/order" target="_blank" rel="noreferrer">
+              Customer site
+            </a>
+          )}
+          {staff.realRole !== "employee" && (
+            <label className="viewas">
+              View as
+              <select aria-label="View as" value={staff.role} onChange={(event) => switchRole(event.target.value)}>
+                {(["admin", "manager", "employee"] as Role[])
+                  .filter((role) => rank[role] <= rank[staff.realRole])
+                  .map((role) => (
+                    <option key={role} value={role}>
+                      {roleNames[role]}
+                    </option>
+                  ))}
+              </select>
+            </label>
           )}
           <button type="button" onClick={signOut}>
             Sign out{staff.realRole === "employee" ? ` (${staff.name.split(" ")[0]})` : ""}

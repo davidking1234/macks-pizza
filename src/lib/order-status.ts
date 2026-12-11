@@ -14,7 +14,7 @@ export function orderProgress(order: Progress): { step: 0 | 1 | 2; line: string 
   if (order.status === "done" || (pies > 0 && out === pies)) {
     if (order.kind === "dineIn") return { step: 2, line: "Your order is ready. Enjoy!" };
     if (pies === 0) return { step: 2, line: "Your order is ready." };
-    return { step: 2, line: order.kind === "pickup" ? "Out of the oven and ready to collect." : "Out of the oven and ready." };
+    return { step: 2, line: order.kind === "pickup" ? "Out of the oven and ready to pick up." : "Out of the oven and ready." };
   }
   if (inOven > 0 || out > 0) {
     if (pies === 1) return { step: 1, line: "Your pie is in the oven." };

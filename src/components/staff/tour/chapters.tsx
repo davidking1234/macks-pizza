@@ -4,7 +4,8 @@
  * Each step happens on one of the real staff screens. It can point at
  * something (`target`), and it can tell when the person has done what was
  * asked (`done`) so the tour moves on by itself. A step with no `done` just
- * explains and waits for Next.
+ * explains and waits for Next. A step that asks for something always has one
+ * button that does it for the person (`auto`, or a tap on `target`).
  *
  * The tour follows one made-up phone order from the call to the hand-over,
  * and one made-up online order. Their customers come from `casts` (Rivera
@@ -22,7 +23,7 @@ import { choose, count, nudgeBoard, press, shown, shownAll, typeInto, withText }
 /**
  * Something a step changes on the practice site that a later step puts back.
  * The tour remembers what is still changed, and puts it back itself when the
- * person skips that later step or leaves the tour in between.
+ * person passes that later step by or leaves the tour in between.
  */
 export type Left = "times" | "mushrooms" | "friday" | "employee";
 export const everyLeft: Left[] = ["times", "mushrooms", "friday", "employee"];
@@ -49,10 +50,19 @@ export interface Step {
   panel?: boolean;
   /** The step waits for this before it begins (the board having loaded, say). */
   ready?: () => boolean;
-  /** Doing this step changes this on the practice site. */
+  /** Doing this step changes this on the practice site, for a later step to put back. */
   leaves?: Left;
   /** Doing this step puts it back. */
   restores?: Left;
+  /** The step changes this and puts it back itself (tap it, then tap it again). Left halfway, the tour puts it back. */
+  tidy?: Left;
+  /** For a step in two halves: true once the first half is done. The card then shows `halfText`. */
+  half?: () => boolean;
+  halfText?: ReactNode;
+  /** The card keeps clear of this (the whole order, the whole section) while the ring goes round `target`. */
+  avoid?: () => HTMLElement | null;
+  /** The step is left out when this is false. */
+  when?: () => boolean;
 }
 
 export interface Chapter {
@@ -122,7 +132,7 @@ interface BoardLook {
   orders: { name?: string; status: string }[];
 }
 
-/** True when the day has this customer's order and it has not been cancelled. */
+/** True when the day has this customer's order and it has not been canceled. */
 async function onTheDay(name: string): Promise<{ date: string; there: boolean }> {
   const day = await api<BoardLook>("/api/staff/board");
   return { date: day.date, there: day.orders.some((order) => order.name === name && order.status !== "cancelled") };
@@ -179,8 +189,40 @@ const openRivera = () => {
 const onlineNames = () => shownAll(".board .order").filter((order) => shown(".chip.ol", order) !== null).map((order) => shown(".who", order)?.textContent?.trim() ?? "");
 let yours = "";
 
-/** True once the "are you sure" question has been on screen during the cancelling step. */
-let sawQuestion = false;
+/** The order's writing once the callback's changes are in: ten minutes later, and a Coke. */
+const changed = (text: string) => /coke/i.test(text) && /\b6:?50\b/.test(text);
+function withChanges(text: string): string {
+  let next = text.replace(/\b6:?40\b/, "650");
+  if (!/\b6:?50\b/.test(next)) next = `${next.trim()}\n650 ${cast.phone}`;
+  return /coke/i.test(next) ? next : `${next.trim()}\n2liter coke`;
+}
+
+// Steps in two halves: tap it, then tap it again
+
+/** How long the tour leaves between the two halves when it does a step for the person, so they see the first. */
+const BETWEEN_MS = 1300;
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/** Which two-half step is on show, and whether its first half has been seen. */
+const twice = { id: "", once: false };
+const begin = (id: string) => {
+  twice.id = id;
+  twice.once = false;
+};
+const once = (id: string) => twice.id === id && twice.once;
+/** Notes the first half the moment it is true, and says whether it has ever been. */
+function sawOnce(id: string, now: boolean): boolean {
+  if (twice.id === id && now) twice.once = true;
+  return once(id);
+}
+const pressed = (name: string) => dayButton(name)?.getAttribute("aria-pressed") === "true";
+async function tapTwice(find: () => HTMLElement | null, id: string): Promise<void> {
+  if (!once(id)) {
+    press(find());
+    await wait(BETWEEN_MS);
+  }
+  press(find());
+}
 
 // Settings
 
@@ -188,7 +230,15 @@ const fridayMost = () => shown<HTMLInputElement>('#pies input[aria-label="Friday
 const piesSaved = () => shown("#pies .saverow .ok") !== null;
 const mushrooms = () => withText("#sold-out .tick", "Mushrooms");
 
-const roleList = () => shown<HTMLSelectElement>('.bar select[aria-label="See the site as"]');
+const roleList = () => shown<HTMLSelectElement>('.bar select[aria-label="View as"]');
+/** Types Friday's most pies and saves it, with a pause to see the number change. */
+async function setFriday(most: string): Promise<void> {
+  if (fridayMost()?.value.trim() !== most) {
+    typeInto(fridayMost(), most);
+    await wait(BETWEEN_MS / 2);
+  }
+  press(shown("#pies .saverow .btn"));
+}
 const FRIDAY = 5;
 
 /** Undoes one thing the tour changed, wherever the person is now. Safe to call when it was never changed. */
@@ -235,6 +285,8 @@ export async function putBack(what: Left): Promise<void> {
 // The Orders screen
 
 const danaRow = () => withText<HTMLButtonElement>(".orders-table .linklike", cast.online);
+const webSurname = () => cast.online.split(" ").pop() ?? cast.online;
+const WebSurname = () => <>{webSurname()}</>;
 
 /** The last card: what it says depends on whether the person did place an order. */
 function YourOrder() {
@@ -242,7 +294,7 @@ function YourOrder() {
     return (
       <p>
         When a customer orders on the website, the order arrives on the board by itself, marked <b>OL</b> for online and <b>PAID</b>. To try it
-        yourself any time, choose <b>Open the customer site</b> from the list at the top right.
+        yourself any time, tap <b>Customer site</b> at the top right.
       </p>
     );
   }
@@ -250,7 +302,7 @@ function YourOrder() {
     return (
       <p>
         The tour placed this one for you. It arrived by itself, marked <b>OL</b> for online and <b>PAID</b>, and the kitchen bakes it like any other.
-        To place one yourself any time, choose <b>Open the customer site</b> from the list at the top right.
+        To place one yourself any time, tap <b>Customer site</b> at the top right.
       </p>
     );
   }
@@ -274,10 +326,10 @@ export const chapters: Chapter[] = [
         body: (
           <>
             <p>
-              It is a pretend Friday in July, 6:15 in the evening. Every order here is made up, so tap anything you like: nothing is real and nothing can
-              break. (On a laptop, &ldquo;tap&rdquo; means click.)
+              It&apos;s a pretend Friday in July, 6:15 in the evening. Every order here is made up, so tap anything you like: nothing is real and nothing
+              can break. (On a laptop, &ldquo;tap&rdquo; means click.)
             </p>
-            <p>The board is the kitchen&apos;s sheet of paper: the evening, top to bottom, in five-minute blocks.</p>
+            <p>The board is the kitchen&apos;s sheet of paper: the whole evening, top to bottom, in five-minute blocks.</p>
           </>
         ),
       },
@@ -291,8 +343,11 @@ export const chapters: Chapter[] = [
               Each yellow time starts a five-minute block. <b>NOW</b> marks the block the clock is in.
             </p>
             <p>
-              On the right, a count such as <b>7/20 pies</b> means seven pies are due in this block, out of the twenty you allow on a Friday. When a block
-              is full, online customers are offered the next one.
+              On the right, a count such as <b>5/20 pies</b> means 5 pies are due in that block, out of the 20 you allow on a Friday. When a block is
+              full, online customers are offered the next one.
+            </p>
+            <p>
+              The counts at the very top of the screen show how many pies are <b>waiting</b>, <b>in the oven</b> and <b>out</b>.
             </p>
           </>
         ),
@@ -303,30 +358,20 @@ export const chapters: Chapter[] = [
         target: anOrder,
         body: (
           <>
-            <p>Each line is one pie (or a salad or a drink), in the kitchen&apos;s own shorthand. The line underneath is the order itself:</p>
+            <p>Each line is one pie (or a salad or a drink) in the kitchen&apos;s own shorthand. The bottom line says whose order it is:</p>
             <ul>
               <li>
-                the <b>pickup number</b>, which is simply the time, such as 6:41
+                the <b>pickup number</b>, which is just the pickup time, such as 6:41
               </li>
               <li>the name, or the table for people eating in</li>
               <li>
-                <b>OL</b> when it was ordered online
+                <b>OL</b> if it was ordered online
               </li>
               <li>
-                <b>PAID</b>, or the amount still to collect
+                <b>PAID</b>, or the amount still owed
               </li>
             </ul>
           </>
-        ),
-      },
-      {
-        path: board,
-        title: "The score at the top",
-        target: () => shown(".bar .stats"),
-        body: (
-          <p>
-            The clock, and how many pies are <b>waiting</b>, <b>in the oven</b> and <b>out</b> on the day you are looking at. They change as you work.
-          </p>
         ),
       },
     ],
@@ -353,6 +398,9 @@ export const chapters: Chapter[] = [
                 <Key>P</Key> is a large pie, <Key>pep</Key> is pepperoni
               </li>
               <li>
+                <Key>1/2 mush</Key> is mushrooms on half
+              </li>
+              <li>
                 <Key>/</Key> starts the next pie
               </li>
               <li>
@@ -375,17 +423,17 @@ export const chapters: Chapter[] = [
         body: (
           <>
             <p>
-              Under the box the site says what it understood: <b>
+              Under the box, the site shows what it understood: <b>
                 Pickup 6:40, <Who /> · 2 items
               </b> and the price, worked out for you.
             </p>
             <p>
-              If that is right, tap <b>Add</b>.
+              If that&apos;s right, tap <b>Add</b>.
             </p>
           </>
         ),
         setup: async () => {
-          // The typing step was skipped: fill the box in, unless the order is already on the day.
+          // The typing step was passed over: fill the box in, unless the order is already on the day.
           const box = entryBox();
           if (rivera() || !box || box.value.includes(cast.phone)) return;
           if (!(await onTheDay(cast.phone)).there) typeInto(box, phoneOrder());
@@ -394,7 +442,7 @@ export const chapters: Chapter[] = [
       },
       {
         path: board,
-        title: "It is on the board",
+        title: "It's on the board",
         target: rivera,
         setup: needRivera,
         body: (
@@ -402,9 +450,10 @@ export const chapters: Chapter[] = [
             <p>
               The order went into the 6:40 block. Tell the caller their pickup number is <b>6:40</b>.
             </p>
-            <p>The amount in the box is what to collect when they arrive: it is not paid yet.</p>
+            <p>The dollar amount next to the name is what they owe at pickup. It isn&apos;t paid yet.</p>
             <p>
-              An orange <b>SHARED, ASK NAME</b> tag means another order has the same pickup number, so ask for the name as well when they come in.
+              If you see an orange <b>SHARED, ASK NAME</b> tag (yours may have one), another order has the same pickup number, so ask for the name too
+              when they come in.
             </p>
           </>
         ),
@@ -421,14 +470,102 @@ export const chapters: Chapter[] = [
                 <Key>Mp tc wd c3</Key> is a My Pie Tram Car, well done, for table C3
               </li>
               <li>
-                <Key>Gf pep</Key> with no time is a walk-in, ready in ten minutes
+                <Key>Gf pep</Key> (gluten-free pepperoni) with no time is a walk-in, ready in 10 minutes
               </li>
               <li>
                 <Key>2 salads</Key>, <Key>2liter coke</Key>, <Key>sl pep</Key> for a slice
               </li>
             </ul>
             <p>
-              The full list is under <b>Tour</b> in the top row, to keep by the phone.
+              The full list is on the <b>Tour</b> screen, in the top row, to keep by the phone.
+            </p>
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    id: "edit",
+    title: "Change an order",
+    about: "Add to it, move the pickup time, or cancel it.",
+    steps: [
+      {
+        path: board,
+        title: "They call back",
+        panel: true,
+        target: riveraLine,
+        setup: needRivera,
+        body: (
+          <p>
+            <Who /> is on the phone again. Tap <b>Edit order</b> on their order (it&apos;s on the bottom line).
+          </p>
+        ),
+        done: riveraOpen,
+      },
+      {
+        path: board,
+        title: "Add a Coke, move the time",
+        target: riveraText,
+        setup: needRivera,
+        reveal: openRivera,
+        body: (
+          <>
+            <p>This is the order the way it was typed, one item per line. They&apos;d like a 2-liter Coke too, and they&apos;re running late:</p>
+            <ol>
+              <li>
+                Change <Key>640</Key> to <Key>650</Key>.
+              </li>
+              <li>
+                Tap at the very end, press Enter, and type <Key>2liter coke</Key> on the new line.
+              </li>
+            </ol>
+            <p>Pies are changed the same way: retype a line, or delete it.</p>
+          </>
+        ),
+        done: () => changed(riveraText()?.value ?? ""),
+        auto: () => {
+          const box = riveraText();
+          if (box) typeInto(box, withChanges(box.value));
+        },
+        autoLabel: "Type it for me",
+      },
+      {
+        path: board,
+        title: "Save it",
+        // The button is gray until something has been changed.
+        target: () => {
+          const save = riveraButton("Save changes");
+          return save && !save.disabled ? save : null;
+        },
+        // The page was loaded again and what was typed is gone: open the order and type the changes back in.
+        reveal: () => {
+          openRivera();
+          window.setTimeout(() => {
+            const box = riveraText();
+            if (box && !changed(box.value)) typeInto(box, withChanges(box.value));
+          }, 600);
+        },
+        body: (
+          <p>
+            Tap <b>Save changes</b>. The order moves to the 6:50 block on every screen, and the amount owed is worked out again.
+          </p>
+        ),
+        done: () => riveraOpen() && (shown(".drawer h2")?.textContent ?? "").startsWith("6:50"),
+      },
+      {
+        path: board,
+        title: "If they cancel",
+        target: () => riveraButton("Cancel this order"),
+        setup: needRivera,
+        reveal: openRivera,
+        body: (
+          <>
+            <p>
+              If a customer cancels, tap <b>Cancel this order</b>. It asks first, so tapping it by accident does no harm. (No need to tap it now.)
+            </p>
+            <p>
+              A canceled order is still kept in the order history. When an online order was paid by card, only an admin can cancel it, and the money
+              goes back to the card.
             </p>
           </>
         ),
@@ -442,37 +579,43 @@ export const chapters: Chapter[] = [
     steps: [
       {
         path: board,
-        title: "The pie goes in",
-        target: () => riveraStamps(".stamp.in:not(.on)")[0] ?? rivera(),
+        title: "Into the oven, and out",
+        target: () => riveraStamps(".stamp.in.on + .stamp.out:not(.on)")[0] ?? riveraStamps(".stamp.in:not(.on)")[0] ?? rivera(),
+        avoid: rivera,
         setup: needRivera,
         body: (
-          <p>
-            When a pie goes in the oven, tap <b>IN</b> beside it. Do it now for <Who />
-            &apos;s pepperoni.
-          </p>
+          <>
+            <p>
+              When a pie goes in the oven, tap <b>IN</b> next to it. When it comes out, tap <b>OUT</b>. Try it now on <Who />
+              &apos;s pepperoni: <b>IN</b>, then <b>OUT</b>.
+            </p>
+            <p>Everyone looking at a board, on any device, sees it within a few seconds.</p>
+          </>
         ),
-        done: () => riveraStamps(".stamp.in.on").length > 0,
-      },
-      {
-        path: board,
-        title: "The pie comes out",
-        target: () => riveraStamps(".stamp.in.on + .stamp.out:not(.on)")[0] ?? rivera(),
-        setup: needRivera,
-        body: (
-          <p>
-            When it comes out, tap <b>OUT</b>. Everyone looking at a board, on any screen, sees it within a few seconds.
-          </p>
+        half: () => riveraStamps(".stamp.in.on").length > 0,
+        halfText: (
+          <>
+            It&apos;s in the oven. Now tap <b>OUT</b>.
+          </>
         ),
         done: () => riveraStamps(".stamp.out.on").length > 0,
+        auto: async () => {
+          if (riveraStamps(".stamp.in.on").length === 0) {
+            press(riveraStamps(".stamp.in:not(.on)")[0] ?? null);
+            await wait(BETWEEN_MS);
+          }
+          press(riveraStamps(".stamp.in.on + .stamp.out:not(.on)")[0] ?? null);
+        },
       },
       {
         path: board,
         title: "Tapped the wrong one?",
         target: () => riveraStamps(".stamp.out.on")[0] ?? rivera(),
+        avoid: rivera,
         setup: needRivera,
         body: (
           <p>
-            Tap the same button again to take it back. Try it: tap <b>OUT</b> once more, and the pie is back in the oven.
+            Tap the same button again to undo it. Try it: tap <b>OUT</b> once more, and the pie is back in the oven.
           </p>
         ),
         note: () => riveraStamps(".stamp.out.on").length,
@@ -485,8 +628,8 @@ export const chapters: Chapter[] = [
         setup: needRivera,
         body: (
           <p>
-            Now finish both pies. One that is already in the oven only needs <b>OUT</b>; the other needs <b>IN</b>, then <b>OUT</b>. When every pie is
-            out, the order turns pale so the eye skips it.
+            Now finish both pies. The pepperoni is back in the oven, so it only needs <b>OUT</b>. The mushroom pie needs <b>IN</b>, then <b>OUT</b>.
+            When every pie is out, the order turns pale so your eye skips it.
           </p>
         ),
         done: () => riveraStamps(".stamp.out").length > 0 && riveraStamps(".stamp.out:not(.on)").length === 0,
@@ -497,197 +640,86 @@ export const chapters: Chapter[] = [
     ],
   },
   {
-    id: "edit",
-    title: "Change an order",
-    about: "Move the time, take payment, hand it over or cancel it.",
+    id: "pay",
+    title: "Pay and hand over",
+    about: "Take payment at the counter and mark the order done.",
     steps: [
       {
         path: board,
-        title: "They call back",
+        title: "They pay at the counter",
         panel: true,
-        target: riveraLine,
+        target: () => (riveraOpen() ? (riveraButton("Mark paid") ?? riveraButton("Mark not paid")) : riveraLine()),
         setup: needRivera,
-        body: (
-          <p>
-            <Who /> is on the phone again. Tap the bottom line of the order, where it says <b>Edit order</b>.
-          </p>
-        ),
-        done: riveraOpen,
-      },
-      {
-        path: board,
-        title: "Add to the order",
-        target: riveraText,
-        setup: needRivera,
-        reveal: openRivera,
         body: (
           <>
-            <p>This is the order as the kitchen wrote it: one thing on each line, with the time and name after the last pie.</p>
             <p>
-              They want a bottle of Coke as well. Tap at the very end of the writing, press Enter, and type <Key>2liter coke</Key> on the new line.
+              <Who /> comes in and pays at the register. Tap <b>Edit order</b> on their order, then tap <b>Mark paid</b>. The amount on the board changes
+              to PAID.
             </p>
-            <p>Pies are changed the same way: retype a line, or delete it.</p>
+            <p>Online orders are already paid by card, so this is only for phone, table and counter orders.</p>
           </>
         ),
-        done: () => /coke/i.test(riveraText()?.value ?? ""),
-        auto: () => {
-          const box = riveraText();
-          if (!box || /coke/i.test(box.value)) return;
-          typeInto(box, `${box.value.trim()}\n2liter coke`);
-        },
-        autoLabel: "Type it for me",
-      },
-      {
-        path: board,
-        title: "Change the time",
-        target: riveraText,
-        setup: needRivera,
-        reveal: openRivera,
-        body: (
-          <p>
-            And they are running late. On the last line, change <Key>640</Key> to <Key>650</Key>.
-          </p>
-        ),
-        done: () => /\b6:?50\b/.test(riveraText()?.value ?? ""),
-        auto: () => {
-          const box = riveraText();
-          if (!box) return;
-          const changed = box.value.replace(/\b6:?40\b/, "650");
-          typeInto(box, changed === box.value ? `${box.value.trim()}\n650 ${cast.phone}` : changed);
-        },
-        autoLabel: "Type it for me",
-      },
-      {
-        path: board,
-        title: "Save it",
-        // The button is grey until something has been changed.
-        target: () => {
-          const save = riveraButton("Save changes");
-          return save && !save.disabled ? save : null;
-        },
-        // The page was loaded again and what was typed is gone: open the order and type the new time back in.
-        reveal: () => {
-          openRivera();
-          window.setTimeout(() => {
-            const box = riveraText();
-            if (box && !/\b6:?50\b/.test(box.value)) typeInto(box, box.value.replace(/\b6:?40\b/, "650"));
-          }, 600);
-        },
-        body: (
-          <p>
-            Tap <b>Save changes</b>. The order moves to the 6:50 block on every screen, and the amount to collect is worked out again.
-          </p>
-        ),
-        done: () => riveraOpen() && (shown(".drawer h2")?.textContent ?? "").startsWith("6:50"),
-      },
-      {
-        path: board,
-        title: "They pay at the counter",
-        target: () => riveraButton("Mark paid") ?? riveraButton("Mark not paid"),
-        reveal: openRivera,
-        body: (
+        half: () => riveraOpen() && riveraButton("Mark paid") !== null,
+        halfText: (
           <>
-            <p>
-              <Who /> arrives and pays at the register. Tap <b>Mark paid</b>, and the amount on the board becomes PAID.
-            </p>
-            <p>Online orders are paid by card already, so this is only for phone, table and counter orders.</p>
+            The order is open. Now tap <b>Mark paid</b>.
           </>
         ),
         done: () => riveraButton("Mark not paid") !== null,
-      },
-      {
-        path: board,
-        title: "If they cancel",
-        target: () => drawerButton("Keep it") ?? riveraButton("Cancel this order"),
-        setup: needRivera,
-        reveal: openRivera,
-        body: (
-          <>
-            <p>
-              <b>Cancel this order</b> takes an order off the board. It asks first, so a slip of the finger does nothing. Tap it to see the question,
-              then tap <b>Keep it</b>.
-            </p>
-            <p>
-              A canceled order is still kept in the order history. When an online order was paid by card, only an admin can cancel it, and the money
-              goes back to the card.
-            </p>
-          </>
-        ),
-        note: () => {
-          sawQuestion = false;
+        auto: async () => {
+          if (!riveraOpen()) {
+            openRivera();
+            await wait(BETWEEN_MS);
+          }
+          press(riveraButton("Mark paid"));
         },
-        done: () => {
-          if (drawerButton("Keep it")) sawQuestion = true;
-          // Someone who goes ahead and cancels it has learned it too: the next step writes the order again.
-          return sawQuestion && (riveraButton("Cancel this order") !== null || rivera() === null);
-        },
-        auto: () => {
-          press(riveraButton("Cancel this order"));
-          window.setTimeout(() => press(drawerButton("Keep it")), 1400);
-        },
-        autoLabel: "Show me",
       },
       {
         path: board,
         title: "Hand it over",
-        target: () => riveraButton("Done, handed over"),
+        panel: true,
+        target: () => (riveraOpen() ? riveraButton("Done, handed over") : riveraLine()),
         setup: needRivera,
-        reveal: openRivera,
         body: (
-          <p>
-            The pies are in their hands. Tap <b>Done, handed over</b>.
-          </p>
+          <>
+            <p>
+              They have their pies. With the order open, tap <b>Done, handed over</b>.
+            </p>
+            <p>
+              The order then says <b>DONE</b> and turns pale. It stays on the board for the rest of the day, and every order, finished or canceled, is
+              kept in the order history.
+            </p>
+          </>
         ),
         done: () => {
           const order = rivera();
           return order === null ? drawer() === null : withText(".chip", "DONE", order) !== null;
         },
-      },
-      {
-        path: board,
-        title: "A finished order",
-        target: rivera,
-        setup: needRivera,
-        body: (
-          <p>
-            Once it is handed over the order says <b>DONE</b> and turns pale. A finished order stays on the board for the rest of the day, and every
-            order, finished or canceled, is kept in the order history.
-          </p>
-        ),
+        auto: async () => {
+          if (!riveraOpen()) {
+            openRivera();
+            await wait(BETWEEN_MS);
+          }
+          press(riveraButton("Done, handed over"));
+        },
       },
     ],
   },
   {
     id: "online",
     title: "Online orders",
-    about: "What arrives by itself, and how to slow it down when it is busy.",
+    about: "What arrives by itself, and how to slow it down when it's busy.",
     steps: [
       {
         path: board,
         title: "Hear them arrive",
-        target: () => dayButton("Sound off") ?? dayButton("Sound on"),
+        target: () => dayButton("Turn sound on") ?? dayButton("Turn sound off"),
         body: (
           <p>
-            Online orders land on the board by themselves. The button says <b>Sound off</b> because the sound is off now. Tap it, and this screen
-            chimes each time an order arrives.
+            Online orders land on the board by themselves. Tap <b>Turn sound on</b> and this device chimes each time one arrives.
           </p>
         ),
-        done: () => dayButton("Sound on") !== null,
-      },
-      {
-        path: board,
-        title: "Here comes one",
-        body: (
-          <p>
-            Let&apos;s pretend a customer has just ordered and paid on the website. Tap <b>Send one in</b>, just below.
-          </p>
-        ),
-        done: () => dana() !== null,
-        auto: async () => {
-          await api("/api/practice", { action: "onlineOrder", name: cast.online });
-          nudgeBoard();
-        },
-        autoLabel: "Send one in",
+        done: () => dayButton("Turn sound off") !== null,
       },
       {
         path: board,
@@ -696,40 +728,49 @@ export const chapters: Chapter[] = [
         setup: needDana,
         body: (
           <>
+            <p>The tour just sent this one in, as if a customer had ordered and paid on the website.</p>
             <p>
-              <b>OL</b> means it came from the website, and <b>PAID</b> means the card has already been charged: there is nothing to collect.
+              <b>OL</b> means it came from the website, and <b>PAID</b> means the card was already charged, so there&apos;s nothing to collect at pickup.
             </p>
             <p>
-              The site gave <Web /> this pickup number by itself, in a block that still had room. The customer has it on their phone and in an email.
+              The site gave <Web /> this pickup number by itself, in a block that still had room. The customer sees it on their phone and gets it by
+              email.
             </p>
           </>
         ),
       },
       {
         path: board,
-        title: "Close one busy time",
-        target: () => shown(".board .block.after-now .online-toggle:not(.closed)"),
+        title: "Close a pickup time",
+        target: () => (once("times") ? shown(".board .online-toggle.closed") : shown(".board .block.after-now .online-toggle:not(.closed)")),
         body: (
           <p>
-            Each block still to come has an <b>Online</b> button. Tap one, and online customers can no longer choose that time. Staff can still add orders to it.
+            Each upcoming block has an <b>Online</b> button. Tap one: it gets crossed out, and online customers can no longer pick that time (staff
+            still can). Then tap it again to open it back up.
           </p>
         ),
-        note: () => count(".board .online-toggle.closed"),
-        done: (before) => count(".board .online-toggle.closed") > (before as number),
-        leaves: "times",
-      },
-      {
-        path: board,
-        title: "Open it again",
-        target: () => shown(".board .online-toggle.closed"),
-        body: (
-          <p>
-            A closed time is struck through. Tap <b>Online</b> again to open it.
-          </p>
+        half: () => once("times"),
+        halfText: (
+          <>
+            That time is closed online. Tap <b>Online</b> again to open it.
+          </>
         ),
-        note: () => count(".board .online-toggle.closed"),
-        done: (before) => count(".board .online-toggle.closed") < (before as number),
-        restores: "times",
+        note: () => {
+          begin("times");
+          return count(".board .online-toggle.closed");
+        },
+        done: (before) => {
+          const closed = count(".board .online-toggle.closed");
+          return sawOnce("times", closed > (before as number)) && closed <= (before as number);
+        },
+        auto: async () => {
+          if (!once("times")) {
+            press(shown(".board .block.after-now .online-toggle:not(.closed)"));
+            await wait(BETWEEN_MS);
+          }
+          press(shown(".board .online-toggle.closed"));
+        },
+        tidy: "times",
       },
       {
         path: board,
@@ -737,66 +778,66 @@ export const chapters: Chapter[] = [
         target: () => dayButton("Pause online orders") ?? dayButton("Online orders paused: turn back on"),
         body: (
           <p>
-            <b>Pause online orders</b> closes every time left today in one tap. The website shows today as fully booked and offers customers the next day you are open.
+            <b>Pause online orders</b> closes every remaining time today in one tap. The website shows today as fully booked and offers customers your
+            next open day. Tap it, then tap it again to turn online ordering back on.
           </p>
         ),
-        done: () => dayButton("Online orders paused: turn back on") !== null,
-        leaves: "times",
-      },
-      {
-        path: board,
-        title: "Turn it back on",
-        target: () => dayButton("Online orders paused: turn back on") ?? dayButton("Pause online orders"),
-        body: (
-          <p>
-            The button stays red so nobody forgets. Tap it again and online ordering is open.
-          </p>
+        half: () => once("pause"),
+        halfText: (
+          <>
+            Online ordering is paused, and the button stays red so nobody forgets. Tap it again to turn it back on.
+          </>
         ),
-        done: () => dayButton("Pause online orders") !== null,
-        restores: "times",
+        note: () => begin("pause"),
+        done: () => sawOnce("pause", dayButton("Online orders paused: turn back on") !== null) && dayButton("Pause online orders") !== null,
+        auto: async () => {
+          if (!once("pause")) {
+            press(dayButton("Pause online orders"));
+            await wait(BETWEEN_MS);
+          }
+          press(dayButton("Online orders paused: turn back on"));
+        },
+        tidy: "times",
       },
     ],
   },
   {
     id: "views",
     title: "Ways to look at the board",
-    about: "Hide what is finished, see more at once, look at another day.",
+    about: "Hide what's finished, see more at once, look at another day.",
     steps: [
       {
         path: board,
-        title: "Hide what is finished",
+        title: "Hide what's finished",
         target: () => dayButton("Hide finished"),
         body: (
           <p>
-            On a busy night, tap <b>Hide finished</b> to see only what still needs doing.
+            On a busy night, tap <b>Hide finished</b> to see only what still needs doing. Then tap it again to bring the finished orders back.
           </p>
         ),
-        done: () => dayButton("Hide finished")?.getAttribute("aria-pressed") === "true",
-      },
-      {
-        path: board,
-        title: "Bring it back",
-        target: () => dayButton("Hide finished"),
-        body: <p>Tap it again and the finished orders are back.</p>,
-        done: () => dayButton("Hide finished")?.getAttribute("aria-pressed") === "false",
+        half: () => once("hide"),
+        halfText: <>Finished orders are hidden. Tap it again to bring them back.</>,
+        note: () => begin("hide"),
+        done: () => sawOnce("hide", pressed("Hide finished")) && !pressed("Hide finished"),
+        auto: () => tapTwice(() => dayButton("Hide finished"), "hide"),
       },
       {
         path: board,
         title: "Side by side",
+        // Columns make no sense on a phone.
+        when: () => window.innerWidth >= 700,
         target: () => dayButton("Side by side"),
         body: (
           <p>
-            On a wide screen, <b>Side by side</b> lays the blocks out in columns, like sheets pinned along a wall. Tap it.
+            On a wide screen, <b>Side by side</b> lays the blocks out in columns, like sheets pinned along a wall. Tap it, then tap it again for the
+            list. Each tablet or computer remembers its own choice, so the kitchen and the counter can differ.
           </p>
         ),
-        done: () => dayButton("Side by side")?.getAttribute("aria-pressed") === "true",
-      },
-      {
-        path: board,
-        title: "And back to the list",
-        target: () => dayButton("Side by side"),
-        body: <p>Tap it again for the list. Each screen remembers its own choice, so the kitchen and the counter can differ.</p>,
-        done: () => dayButton("Side by side")?.getAttribute("aria-pressed") === "false",
+        half: () => once("side"),
+        halfText: <>Those are the columns. Tap it again to go back to the list.</>,
+        note: () => begin("side"),
+        done: () => sawOnce("side", pressed("Side by side")) && !pressed("Side by side"),
+        auto: () => tapTwice(() => dayButton("Side by side"), "side"),
       },
       {
         path: board,
@@ -804,7 +845,8 @@ export const chapters: Chapter[] = [
         target: () => shown(".daybar"),
         body: (
           <p>
-            The arrows beside the date show tomorrow&apos;s orders, or last night&apos;s. <b>Back to today</b> returns from another day, and <b>Jump to now</b> scrolls today&apos;s board to the current time.
+            The arrows beside the date show tomorrow&apos;s orders or yesterday&apos;s. When you&apos;re on another day, a <b>Back to today</b> button
+            brings you back. <b>Jump to now</b> scrolls today&apos;s board to the current time.
           </p>
         ),
       },
@@ -820,9 +862,15 @@ export const chapters: Chapter[] = [
         title: "Settings",
         target: () => shown(".page .jump"),
         body: (
-          <p>
-            Everything you can change without calling anyone. Each box saves on its own, and these buttons jump to each box. Employees can only mark things sold out, managers can change the first five boxes, and admins can change them all.
-          </p>
+          <>
+            <p>
+              Everything you can change yourself. Sold-out items save the moment you check them; every other section has its own <b>Save</b> button.
+            </p>
+            <p>
+              Employees can only mark things sold out. Managers can also change pies per block, lead times, opening hours and special days. Only admins
+              can change the season, the ordering switches and the online order rules.
+            </p>
+          </>
         ),
       },
       {
@@ -830,130 +878,87 @@ export const chapters: Chapter[] = [
         title: "Sold out today",
         target: mushrooms,
         body: (
-          <p>
-            Run out of mushrooms? Check the box for <b>Mushrooms</b>. It is saved at once, and customers ordering online can no longer add mushrooms to a pie.
-            A specialty pie is stopped by checking the pie itself.
-          </p>
-        ),
-        done: () => mushrooms()?.classList.contains("on") === true,
-        leaves: "mushrooms",
-      },
-      {
-        path: "/staff/settings",
-        title: "Back in stock",
-        target: mushrooms,
-        body: (
-          <p>
-            Uncheck it when more arrive. Sold-out items stay sold out until someone unchecks them, so clear the list at the end of the night.
-          </p>
-        ),
-        done: () => mushrooms() !== null && !mushrooms()!.classList.contains("on"),
-        restores: "mushrooms",
-      },
-      {
-        path: "/staff/settings",
-        title: "Pies per block",
-        target: () => shown("#pies"),
-        body: (
           <>
-            <p>How much the kitchen takes in five minutes, for each day of the week.</p>
-            <ul>
-              <li>
-                <b>Most pies</b>: a block is full at this number
-              </li>
-              <li>
-                <b>Share numbers until</b>: a block has five pickup numbers, one for each minute. Once all five are taken, online orders start sharing a number, until the block holds about this many pies. The board marks those orders SHARED, ASK NAME.
-              </li>
-            </ul>
+            <p>
+              Out of mushrooms? Check the box for <b>Mushrooms</b>. It saves right away, and online customers can no longer add mushrooms to a pie.
+              Then uncheck it, as you would when more come in.
+            </p>
+            <p>Sold-out items stay sold out until someone unchecks them, so clear the list at the end of the night.</p>
           </>
         ),
+        half: () => once("mushrooms"),
+        halfText: <>Mushrooms are sold out online. Uncheck the box to bring them back.</>,
+        note: () => begin("mushrooms"),
+        done: () => sawOnce("mushrooms", mushrooms()?.classList.contains("on") === true) && mushrooms() !== null && !mushrooms()!.classList.contains("on"),
+        auto: () => tapTwice(mushrooms, "mushrooms"),
+        tidy: "mushrooms",
       },
       {
         path: "/staff/settings",
         title: "A lighter Friday",
-        target: fridayMost,
+        target: () => (fridayMost()?.value.trim() === "15" ? shown("#pies .saverow .btn") : fridayMost()),
+        avoid: () => shown("#pies"),
         body: (
-          <p>
-            Say you are short-handed on Fridays for a while. Change Friday&apos;s <b>Most pies</b> from 20 to <Key>15</Key>. It applies to every
-            Friday until someone changes it back.
-          </p>
+          <>
+            <p>
+              <b>Most pies</b> is how many pies the kitchen takes in a five-minute block, for each day of the week.
+            </p>
+            <p>
+              Say you&apos;re short-handed on Fridays for a while. Change Friday&apos;s <b>Most pies</b> from 20 to <Key>15</Key>, then tap <b>Save</b>.
+              From then on, the website offers Friday customers a later time once a block has 15 pies.
+            </p>
+          </>
         ),
-        done: () => fridayMost()?.value.trim() === "15",
-        auto: () => typeInto(fridayMost(), "15"),
-        autoLabel: "Type it for me",
-      },
-      {
-        path: "/staff/settings",
-        title: "Save it",
-        target: () => shown("#pies .saverow .btn"),
-        body: (
-          <p>
-            Tap <b>Save</b>. From that moment the website offers Friday customers a later time once a block holds 15 pies.
-          </p>
+        half: () => fridayMost()?.value.trim() === "15" && !piesSaved(),
+        halfText: (
+          <>
+            Now tap <b>Save</b>.
+          </>
         ),
         done: () => fridayMost()?.value.trim() === "15" && piesSaved(),
+        auto: () => setFriday("15"),
         leaves: "friday",
       },
       {
         path: "/staff/settings",
         title: "Put it back",
-        target: fridayMost,
+        target: () => (fridayMost()?.value.trim() === "20" ? shown("#pies .saverow .btn") : fridayMost()),
+        avoid: () => shown("#pies"),
         body: (
           <p>
-            Now set Friday back to <Key>20</Key>.
+            Now set Friday back to <Key>20</Key> and tap <b>Save</b> again.
           </p>
         ),
-        done: () => fridayMost()?.value.trim() === "20",
-        auto: () => typeInto(fridayMost(), "20"),
-        autoLabel: "Type it for me",
-      },
-      {
-        path: "/staff/settings",
-        title: "Save again",
-        target: () => shown("#pies .saverow .btn"),
-        body: (
-          <p>
-            Tap <b>Save</b> once more, and Friday is back to 20.
-          </p>
+        half: () => fridayMost()?.value.trim() === "20" && !piesSaved(),
+        halfText: (
+          <>
+            Now tap <b>Save</b>.
+          </>
         ),
         done: () => fridayMost()?.value.trim() === "20" && piesSaved(),
+        auto: () => setFriday("20"),
         restores: "friday",
       },
       {
         path: "/staff/settings",
-        title: "Lead times",
-        target: () => shown("#lead"),
+        title: "The rest of Settings",
+        target: () => shown(".page .jump"),
         body: (
-          <p>
-            How soon a pie can be ready: the shortest wait for an online pickup, the wait for orders taken at a table or the counter, and how soon after opening and before closing the first and last pickup times are.
-          </p>
-        ),
-      },
-      {
-        path: "/staff/settings",
-        title: "Opening hours",
-        target: () => shown("#hours"),
-        body: (
-          <p>
-            The hours for each day of the week. The website and online ordering follow them. Once Square is connected they are kept in step with the hours in Square, whichever one you change.
-          </p>
-        ),
-      },
-      {
-        path: "/staff/settings",
-        title: "Special days",
-        target: () => shown("#special"),
-        body: <p>One-off days: closed for a private party, open late on the Fourth of July. A special day wins over the usual hours.</p>,
-      },
-      {
-        path: "/staff/settings",
-        title: "The big switches",
-        target: () => shown("#switches") ?? shown("#special"),
-        body: (
-          <p>
-            Admins also have the season (the closed-for-winter message), the switches for online, table and counter ordering, and the rules for online
-            orders such as how far ahead people may order.
-          </p>
+          <>
+            <p>These buttons jump to each section, and each section explains itself:</p>
+            <ul>
+              <li>
+                <b>Lead times</b>: how soon a pie can be ready
+              </li>
+              <li>
+                <b>Opening hours</b> and <b>Special days</b>: your regular hours, and one-off days such as a private party or the Fourth of July
+              </li>
+              <li>
+                <b>Season</b>, <b>Ordering switches</b> and <b>Online order rules</b>: the closed-for-winter message, turning online, table and counter
+                ordering on or off, and how far ahead people can order
+              </li>
+            </ul>
+          </>
         ),
       },
     ],
@@ -970,7 +975,8 @@ export const chapters: Chapter[] = [
         setup: needDana,
         body: (
           <p>
-            The Orders screen lists the whole day with its totals: orders, pies and money. Cancelled orders are kept here too.
+            The Orders screen lists the whole day with its totals: orders, pies and money. Canceled orders are kept here too. The arrows and the date
+            box show any other day.
           </p>
         ),
       },
@@ -980,67 +986,50 @@ export const chapters: Chapter[] = [
         target: () => shown<HTMLInputElement>("#orders-q"),
         setup: needDana,
         body: (
-          <p>
-            A customer calls about an order. Type their name, phone number, email or order code. Try <Key>Whitman</Key>, then tap <b>Search</b>.
-          </p>
+          <>
+            <p>
+              A customer calls about an order. Type their name, phone number, email or order code. Try <Key>
+                <WebSurname />
+              </Key>, then tap{" "}
+              <b>Search</b>.
+            </p>
+            <p>
+              Later, <b>Back to the day</b> leaves the search.
+            </p>
+          </>
         ),
         done: () => (shown(".daybar .day")?.textContent ?? "").startsWith("Search:") && danaRow() !== null,
         auto: () => {
-          typeInto(shown<HTMLInputElement>("#orders-q"), "Whitman");
+          typeInto(shown<HTMLInputElement>("#orders-q"), webSurname());
           window.setTimeout(() => press(shown(".orders-search button")), 150);
         },
       },
       {
         path: "/staff/orders",
-        title: "Open it",
-        panel: true,
-        target: () => danaRow() ?? shown(".orders-table .linklike"),
-        body: <p>Tap the name to open the order.</p>,
-        done: () => drawer() !== null,
-      },
-      {
-        path: "/staff/orders",
         title: "Refunds and the record",
         target: () => shown(".drawer .extras") ?? drawer(),
+        setup: needDana,
         reveal: () => press(danaRow() ?? shown(".orders-table .linklike")),
         body: (
           <>
+            <p>
+              The tour opened <Web />
+              &apos;s order. (Tap a name in the list to open one yourself.)
+            </p>
             <p>Here an admin can send money back to the customer&apos;s card: all of it, or part, such as one pie that was wrong.</p>
             <p>
-              Below that is <b>What happened to this order</b>: who changed what, and when.
+              Below that is <b>What happened to this order</b>: who changed what, and when. On the practice site those times show today&apos;s real
+              date, not the pretend Friday.
             </p>
           </>
         ),
-      },
-      {
-        path: "/staff/orders",
-        title: "Close it",
-        panel: true,
-        target: () => drawerButton("Close"),
-        body: (
-          <p>
-            Tap <b>Close</b>.
-          </p>
-        ),
-        done: () => drawer() === null,
-      },
-      {
-        path: "/staff/orders",
-        title: "Back to the day",
-        target: () => dayButton("Back to the day") ?? shown(".daybar"),
-        body: (
-          <p>
-            Tap <b>Back to the day</b> to leave the search. The arrows and the date box show any other day.
-          </p>
-        ),
-        done: () => !(shown(".daybar .day")?.textContent ?? "").startsWith("Search:"),
       },
     ],
   },
   {
     id: "office",
     title: "The office screens",
-    about: "Emails, reports, table codes, logins and what each role sees.",
+    about: "Emails, reports, logins and what each role sees.",
     steps: [
       {
         path: "/staff/emails",
@@ -1048,7 +1037,7 @@ export const chapters: Chapter[] = [
         target: () => shown(".page .card"),
         body: (
           <p>
-            Every email the site writes to a customer is kept here: confirmations, cancellations, password links. If a customer says they never got
+            Every email the site sends a customer is kept here: confirmations, cancellations, password links. If a customer says they never got
             theirs, this is where to look.
           </p>
         ),
@@ -1059,18 +1048,7 @@ export const chapters: Chapter[] = [
         target: () => shown(".page .tiles") ?? shown(".page .card"),
         body: (
           <p>
-            Sales for today, the last week or month, or any dates you choose: orders, pies, money, tips, the rush by hour and what was ordered most.
-          </p>
-        ),
-      },
-      {
-        path: "/staff/tables",
-        title: "Table codes",
-        target: () => shown(".codes .code-card") ?? shown(".page .card"),
-        body: (
-          <p>
-            A printable code for each table and one for the counter. A guest scans it with their phone and orders for that table. Ordering at tables is
-            switched off until you turn it on in Settings.
+            Sales for today, the last week or month, or any dates you choose: orders, pies, money, tips, the rush by hour and what sold the most.
           </p>
         ),
       },
@@ -1080,8 +1058,8 @@ export const chapters: Chapter[] = [
         target: () => shown(".logins-table") ?? shown(".page .card"),
         body: (
           <>
-            <p>On the real site everyone has their own sign-in, and each one is an employee, a manager or an admin.</p>
-            <p>Add someone here and the site gives you a starting passcode to hand them. Switch a login off when someone leaves.</p>
+            <p>On the real site everyone has their own login, and each one is an employee, a manager or an admin.</p>
+            <p>Add someone here and the site gives you a temporary password to give them. Turn a login off when someone leaves.</p>
           </>
         ),
       },
@@ -1091,26 +1069,28 @@ export const chapters: Chapter[] = [
         target: () => roleList(),
         body: (
           <p>
-            This list lets an admin look at the site as a manager or an employee would. Choose <b>Employee</b>.
+            The <b>View as</b> list at the top right lets an admin see the site the way a manager or an employee does. Choose <b>Employee</b>, look
+            at the top row, then choose <b>Admin</b> to come back.
           </p>
         ),
-        done: () => roleList()?.value === "employee",
-        auto: () => choose(roleList(), "employee"),
-        leaves: "employee",
-      },
-      {
-        path: "/staff/logins",
-        title: "Fewer screens",
-        target: () => roleList(),
-        body: (
-          <p>
-            An employee has the board, orders, emails, and Settings, where they can mark things sold out and nothing else. Reports, table codes and logins are gone, and this
-            screen says so. Choose <b>Admin</b> to come back.
-          </p>
+        half: () => once("employee"),
+        halfText: (
+          <>
+            An employee has the Order board, Orders, Emails and Settings (where they can only mark things sold out). Reports, Table codes and Logins
+            are gone. Choose <b>Admin</b> to come back.
+          </>
         ),
-        done: () => roleList()?.value === "admin",
-        auto: () => choose(roleList(), "admin"),
-        restores: "employee",
+        note: () => begin("employee"),
+        done: () => sawOnce("employee", roleList()?.value === "employee") && roleList()?.value === "admin",
+        auto: async () => {
+          if (!once("employee")) {
+            choose(roleList(), "employee");
+            // Long enough to see the top row change.
+            await wait(BETWEEN_MS * 2);
+          }
+          choose(roleList(), "admin");
+        },
+        tidy: "employee",
       },
       {
         path: "/staff/practice",
@@ -1118,8 +1098,8 @@ export const chapters: Chapter[] = [
         target: () => shown(".page .card"),
         body: (
           <p>
-            This screen exists only on the practice site. Start a busy Friday, let the pretend kitchen run or do it all yourself, speed the clock up, and
-            wipe the pretend orders when you are done.
+            This screen is only on the practice site. Start a busy Friday, let the pretend kitchen run or do it all yourself, speed up the clock, and
+            clear the pretend orders when you&apos;re done.
           </p>
         ),
       },
@@ -1137,23 +1117,23 @@ export const chapters: Chapter[] = [
           <>
             <p>
               <a className="btn" href="/order" target="_blank" rel="noreferrer">
-                Open the website&apos;s order page
+                Open the customer order page
               </a>
             </p>
-            <p>It opens in a new tab. Build a pie, choose a pickup time today, and at the checkout pay with the practice card:</p>
+            <p>It opens in a new tab. Build a pie, choose a pickup time today, and at checkout pay with the practice card:</p>
             <ul>
               <li>
                 card number <Key>4111 1111 1111 1111</Key>
               </li>
               <li>
-                expiry: any month and year still to come, such as <Key>12/29</Key>
+                expiration date: any future month and year, such as <Key>12/29</Key>
               </li>
               <li>
                 security code <Key>111</Key>, and any five-digit ZIP code
               </li>
             </ul>
             <p>
-              Then come back to this tab. The tour will show you your order on the board. Short of time? Tap <b>Order one for me</b> and the tour
+              Then come back to this tab, and the tour will show you your order on the board. Short on time? Tap <b>Order one for me</b> and the tour
               sends one in.
             </p>
           </>

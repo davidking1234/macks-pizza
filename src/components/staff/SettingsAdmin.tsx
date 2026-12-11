@@ -102,13 +102,13 @@ export function OrderingSwitchesSection({ settings, allowed, save }: SectionProp
   return (
     <Section id="switches" title="Ordering switches" help={allowed ? "Which ways of ordering are switched on. Nothing changes until you press Save." : "Which ways of ordering are switched on."} allowed={allowed} needs="admin" onSubmit={submit}>
       <Switch checked={draft.onlineOrdering} onChange={(onlineOrdering) => set({ onlineOrdering })} title="Online ordering for pickup">
-        Customers can order and pay on the website and collect at their pickup time.
+        Customers can order and pay on the website and pick up at their pickup time.
       </Switch>
-      <Switch checked={draft.dineInPhoneOrdering} onChange={(dineInPhoneOrdering) => set({ dineInPhoneOrdering })} title="Phone ordering at tables">
-        Guests scan the code on their table and order from their own phone. Print the codes on the Table codes screen.
+      <Switch checked={draft.dineInPhoneOrdering} onChange={(dineInPhoneOrdering) => set({ dineInPhoneOrdering })} title="Table ordering (guests scan the table's code)">
+        Guests order from their own phone at the table. Print the codes on the Table codes screen.
       </Switch>
       <fieldset className="choice" disabled={!draft.dineInPhoneOrdering}>
-        <legend>How tables pay when they order by phone</legend>
+        <legend>How table guests pay</legend>
         <label className="tickline">
           <input type="radio" name="dineInPayment" checked={draft.dineInPayment === "phone"} onChange={() => set({ dineInPayment: "phone" })} />
           On their phone, by card, when they order
@@ -118,8 +118,8 @@ export function OrderingSwitchesSection({ settings, allowed, save }: SectionProp
           To staff, at the card reader or the register
         </label>
       </fieldset>
-      <Switch checked={draft.walkInPhoneOrdering} onChange={(walkInPhoneOrdering) => set({ walkInPhoneOrdering })} title="Phone ordering at the counter">
-        Walk-in customers scan the code at the counter, then order and pay by card on their phone.
+      <Switch checked={draft.walkInPhoneOrdering} onChange={(walkInPhoneOrdering) => set({ walkInPhoneOrdering })} title="Counter ordering (walk-ins scan the counter's code)">
+        Walk-in customers order and pay by card on their own phone.
       </Switch>
       <SaveRow saver={saver} dirty={dirty} allowed={allowed} label="Save switches" />
     </Section>

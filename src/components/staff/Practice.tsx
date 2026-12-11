@@ -149,7 +149,7 @@ export default function Practice() {
                       sim.autoKitchen ? "the kitchen stamps pies by itself" : "you stamp the pies"
                     }.`
                   : "Nothing is being made up: the orders on the board stay as they are."}{" "}
-                Keep the order board open in another tab: the night moves along while a board is watching.
+                The pretend clock only moves while an order board is open somewhere.
               </p>
               <div className="actions">
                 <button type="button" className="btn primary" disabled={busy} onClick={() => act({ action: "clock", running: !now.running })}>
@@ -178,7 +178,7 @@ export default function Practice() {
               {sim && (
                 <div className="practice-switches">
                   <Switch checked={sim.autoOrders} onChange={(value) => flip({ action: "update", autoOrders: value }, (before) => ({ ...before, sim: before.sim && { ...before.sim, autoOrders: value } }))} title="New orders keep arriving">
-                    Made-up customers order online, phone in and sit down, as on a real night.
+                    Made-up customers order online, phone in and sit down, as on a real night. Uncheck to pause them; check again to bring them back.
                   </Switch>
                   <Switch checked={sim.autoKitchen} onChange={(value) => flip({ action: "update", autoKitchen: value }, (before) => ({ ...before, sim: before.sim && { ...before.sim, autoKitchen: value } }))} title="The kitchen stamps pies by itself">
                     Turn this off to practice stamping pies IN and OUT yourself.
@@ -187,8 +187,8 @@ export default function Practice() {
               )}
               <div className="actions" style={{ marginTop: 12 }}>
                 {sim && (
-                  <button type="button" className="btn" disabled={busy} onClick={() => act({ action: "stop" }, "No more orders are being made up. The ones on the board stay.")}>
-                    Stop making up orders
+                  <button type="button" className="btn" disabled={busy} onClick={() => act({ action: "stop" }, "The made-up night has ended: no new orders, and the kitchen no longer stamps pies by itself. The orders on the board stay.")}>
+                    Stop new orders and the pretend kitchen
                   </button>
                 )}
                 <button type="button" className="btn" disabled={busy} onClick={() => act({ action: "realTime" }, "Back to the real day and time.")}>
@@ -265,21 +265,17 @@ export default function Practice() {
             <h2>Try it as…</h2>
             <p className="help">Each one opens in a new tab, so you can keep this screen open.</p>
             <div className="try">
-              <a className="try-card" href="/staff" target="_blank" rel="noreferrer">
-                <b>The kitchen: the order board</b>
-                <span>Stamp pies IN and OUT, type a phone order such as &quot;P 1/2 pep 650 Kelly&quot;, and tap an order to change it.</span>
-              </a>
               <a className="try-card" href="/order" target="_blank" rel="noreferrer">
                 <b>A customer ordering online</b>
                 <span>Build a pie, pick a pickup time, pay with a test card, then watch the order arrive on the board.</span>
               </a>
               <a className="try-card" href="/t/b2" target="_blank" rel="noreferrer">
-                <b>A table ordering by phone</b>
+                <b>A table guest ordering with the code</b>
                 <span>What a guest at Booth 2 sees after scanning the code on the table. Switch table ordering on in Settings first.</span>
               </a>
               <a className="try-card" href="/counter" target="_blank" rel="noreferrer">
                 <b>A walk-in at the counter</b>
-                <span>Order and pay on a phone to take away. Switch counter ordering on in Settings first.</span>
+                <span>Order and pay on a phone for takeout. Switch counter ordering on in Settings first.</span>
               </a>
             </div>
             <h3>Test cards</h3>

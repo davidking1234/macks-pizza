@@ -73,7 +73,7 @@ export default function SliceBuilder({ initial, editing, soldOut, onSave, onCanc
             />
           </Panel>
 
-          {toppingGone && <Notice tone="problem">Sorry, {toppingGone} is sold out today. Please take it off to carry on.</Notice>}
+          {toppingGone && <Notice tone="problem">Sorry, {toppingGone} is sold out today. Please take it off to continue.</Notice>}
         </div>
 
         <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">

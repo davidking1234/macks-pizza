@@ -266,7 +266,7 @@ function OrderCard({ order, onAgain, onChanged }: { order: CustomerOrder; onAgai
         {cancelled && (
           <>
             {" · "}
-            <strong className="text-danger">Cancelled{order.refunded > 0 ? `, ${formatMoney(order.refunded)} refunded` : ""}</strong>
+            <strong className="text-danger">Canceled{order.refunded > 0 ? `, ${formatMoney(order.refunded)} refunded` : ""}</strong>
           </>
         )}
       </p>
@@ -286,7 +286,7 @@ function OrderCard({ order, onAgain, onChanged }: { order: CustomerOrder; onAgai
           <p>{order.paid ? `We will refund ${formatMoney(order.total - order.refunded)} to your card.` : "Nothing has been charged."}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button look="danger" className="min-h-11 text-base" disabled={cancelling} onClick={() => void cancel()}>
-              {cancelling ? "Cancelling…" : "Yes, cancel my order"}
+              {cancelling ? "Canceling…" : "Yes, cancel my order"}
             </Button>
             <Button look="secondary" className="min-h-11 text-base" disabled={cancelling} onClick={() => setConfirming(false)}>
               Keep my order

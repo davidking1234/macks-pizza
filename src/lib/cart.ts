@@ -449,7 +449,7 @@ export function cardProblem(card: { number: string; expiry: string; cvc: string;
   const digits = cardDigits(card.number);
   if (digits.length < 13) return "Please enter the card number.";
   const expiry = /^(\d{2})\/(\d{2})$/.exec(card.expiry);
-  if (!expiry || Number(expiry[1]) < 1 || Number(expiry[1]) > 12) return "Please enter the expiry date as month and year, like 12/30.";
+  if (!expiry || Number(expiry[1]) < 1 || Number(expiry[1]) > 12) return "Please enter the expiration date as month and year, like 12/30.";
   if (!/^\d{3,4}$/.test(card.cvc)) return "Please enter the 3 or 4 digit security code.";
   if (!/^\d{5}$/.test(card.zip)) return "Please enter the 5 digit ZIP code for the card.";
   return undefined;

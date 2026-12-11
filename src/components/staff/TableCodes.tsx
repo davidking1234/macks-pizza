@@ -100,7 +100,7 @@ export default function TableCodes() {
             </p>
             {settings && (
               <p className={settings.dineInPhoneOrdering && settings.walkInPhoneOrdering ? "ok" : "locked"}>
-                Phone ordering at tables is switched <b>{settings.dineInPhoneOrdering ? "on" : "off"}</b>, and at the counter it is switched{" "}
+                Table ordering is switched <b>{settings.dineInPhoneOrdering ? "on" : "off"}</b>, and counter ordering is switched{" "}
                 <b>{settings.walkInPhoneOrdering ? "on" : "off"}</b>.{" "}
                 {(!settings.dineInPhoneOrdering || !settings.walkInPhoneOrdering) && "While it is off, a guest who scans a code is asked to order with staff. "}
                 <Link href="/staff/settings#switches">Change this in Settings</Link>
