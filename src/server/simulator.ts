@@ -341,6 +341,51 @@ export async function startPracticeNight(sql: Sql, input: StartInput): Promise<v
   });
 }
 
+/**
+ * Practice site only: one made-up online order arrives now, paid, for about
+ * twenty minutes' time. The tour uses it to show what an online order looks
+ * like on the board. Returns false when there is no room left today.
+ */
+export async function sendPracticeOnlineOrder(sql: Sql): Promise<boolean> {
+  const [clock] = await sql<{ enabled: boolean }[]>`select enabled from practice_clock`;
+  if (!clock?.enabled) return false;
+  const current = await clockNow(sql);
+  const settings = await getSettings(sql);
+  const window = pickupWindow(settings, current.date);
+  if (!window) return false;
+  const items = parseOrder("P pep\nP ½ mush on").items;
+  const pies = pieCount(items);
+  const { entries } = await boardSoFar(sql, current.date);
+  const block = Math.min(Math.max(Math.floor((current.minutes + 20) / 5) * 5, window.firstBlock), window.lastBlock);
+  const assigned = assignPickupTime(block, {
+    now: current.minutes,
+    pies,
+    entries,
+    settings: timingFor(settings, current.date),
+    closedBlocks: [],
+    lastBlock: window.lastBlock,
+  });
+  if (!assigned) return false;
+  await insertGenerated(sql, current.date, [
+    {
+      id: randomUUID(),
+      kind: "pickup",
+      source: "online",
+      time: assigned.time,
+      name: "Dana Whitman",
+      phone: "(609) 555-0142",
+      table: null,
+      toGo: false,
+      paid: true,
+      method: "practice",
+      items,
+      rawText: null,
+      placed: current.minutes,
+    },
+  ]);
+  return true;
+}
+
 /** Changes what the practice night does by itself. */
 export async function updatePracticeNight(sql: Db, changes: Partial<Pick<SimState, "autoOrders" | "autoKitchen" | "scenario">>): Promise<void> {
   const [clock] = await sql<{ sim: SimState | null }[]>`select sim from practice_clock where enabled`;

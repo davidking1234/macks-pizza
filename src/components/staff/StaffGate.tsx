@@ -10,11 +10,13 @@
  */
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { api, problemMessage } from "@/lib/api";
+import { PRACTICE_LOGIN } from "@/lib/practice-login";
 import { addDays } from "@/lib/time";
 import { forgetSeen, keepSeen, warmUp } from "./seen";
+import { startBusyFriday, TourProvider, useTour } from "./tour/Tour";
 
 export type Role = "employee" | "manager" | "admin";
 const rank: Record<Role, number> = { employee: 1, manager: 2, admin: 3 };
@@ -76,6 +78,8 @@ function firstLooks(me: Me): string[] {
 export default function StaffGate({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [problem, setProblem] = useState("");
+  /** True from signing in on the form until the person has chosen the tour or the board. */
+  const [greet, setGreet] = useState(false);
   const pathname = usePathname();
 
   const reload = useCallback(() => {
@@ -141,14 +145,27 @@ export default function StaffGate({ children }: { children: ReactNode }) {
       </>
     );
   }
-  if (!user || !staff) return <SignIn practice={me.practice} onDone={reload} />;
+  if (!user || !staff) {
+    return (
+      <SignIn
+        practice={me.practice}
+        onDone={() => {
+          setGreet(true);
+          reload();
+        }}
+      />
+    );
+  }
   if (user.mustChangePassword) return <NewPassword name={user.name} onDone={reload} />;
 
   // The key starts every screen afresh when the person or the role changes,
   // including the screens Next keeps hidden to come back to.
   return (
     <StaffContext.Provider value={staff}>
-      <Fragment key={whoIs(me)}>{children}</Fragment>
+      <TourProvider practice={me.practice}>
+        <Fragment key={whoIs(me)}>{children}</Fragment>
+        {greet && me.practice && <Welcome name={user.name} onDone={() => setGreet(false)} />}
+      </TourProvider>
     </StaffContext.Provider>
   );
 }
@@ -180,18 +197,22 @@ function SignIn({ practice, onDone }: { practice: boolean; onDone: () => void })
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function signIn(name: string, word: string) {
     setBusy(true);
     setProblem("");
     try {
-      await api("/api/staff/login", { username, password });
+      await api("/api/staff/login", { username: name, password: word });
       onDone();
     } catch (error) {
       setProblem(problemMessage(error));
     } finally {
       setBusy(false);
     }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void signIn(username, password);
   }
 
   return (
@@ -201,6 +222,17 @@ function SignIn({ practice, onDone }: { practice: boolean; onDone: () => void })
           Mack&apos;s staff {practice && <span className="practice">PRACTICE</span>}
         </h1>
         <p className="help muted">Sign in to see the order board.</p>
+        {practice && (
+          <div className="practice-hint">
+            <p>
+              This is the practice site. Everything on it is pretend, and everyone trying it out uses the same sign-in: name <b>{PRACTICE_LOGIN.username}</b>,
+              password <b>{PRACTICE_LOGIN.password}</b>.
+            </p>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void signIn(PRACTICE_LOGIN.username, PRACTICE_LOGIN.password)}>
+              Sign in to the practice site
+            </button>
+          </div>
+        )}
         <label className="field">
           Sign-in name
           <input className="input" value={username} onChange={(event) => setUsername(event.target.value)} autoCapitalize="none" autoCorrect="off" autoComplete="username" required />
@@ -210,7 +242,7 @@ function SignIn({ practice, onDone }: { practice: boolean; onDone: () => void })
           <input className="input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
         </label>
         {problem && <p className="error" role="alert">{problem}</p>}
-        <button className="btn primary" disabled={busy}>
+        <button className={practice ? "btn" : "btn primary"} disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
@@ -266,6 +298,80 @@ function NewPassword({ name, onDone }: { name: string; onDone: () => void }) {
   );
 }
 
+/** The choice offered straight after signing in on the practice site. */
+function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
+  const tour = useTour();
+  const router = useRouter();
+  const [busy, setBusy] = useState<"" | "tour" | "friday">("");
+  const [problem, setProblem] = useState("");
+  const first = name.split(" ")[0];
+
+  async function begin(what: "tour" | "friday") {
+    setBusy(what);
+    setProblem("");
+    try {
+      if (what === "tour") await tour.start(0);
+      else {
+        tour.stop();
+        await startBusyFriday();
+      }
+      router.push("/staff");
+      onDone();
+    } catch (error) {
+      setProblem(problemMessage(error));
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="tour-scrim">
+      <div className="tour-welcome card" role="dialog" aria-modal="true" aria-label="Welcome">
+        <h1>Welcome{name === PRACTICE_LOGIN.name ? "" : `, ${first}`}</h1>
+        <p>
+          This is the practice copy of the Mack&apos;s ordering system. Every order on it is made up and no real money moves, so you cannot break
+          anything.
+        </p>
+        <div className="choices">
+          <button type="button" className="choice main" disabled={busy !== ""} onClick={() => void begin("tour")}>
+            <b>{busy === "tour" ? "Setting up a pretend Friday night…" : tour.finished.length > 0 ? "Take the tour again" : "Take the tour"}</b>
+            About ten minutes, hands on: take a phone order, bake it, change it, slow the website down, change the settings.
+          </button>
+          {tour.place && (
+            <button type="button" className="choice" disabled={busy !== ""} onClick={onDone}>
+              <b>Carry on with the tour</b>
+              Pick up where you left off.
+            </button>
+          )}
+          <button type="button" className="choice" disabled={busy !== ""} onClick={() => void begin("friday")}>
+            <b>{busy === "friday" ? "Starting a busy Friday…" : "Start a busy Friday night"}</b>
+            No tour: pretend orders keep arriving by themselves, and you are the kitchen.
+          </button>
+          <button
+            type="button"
+            className="choice"
+            disabled={busy !== ""}
+            onClick={() => {
+              tour.stop();
+              onDone();
+            }}
+          >
+            <b>Go straight to the board</b>
+            Look around on your own, with the site just as the last person left it.
+          </button>
+        </div>
+        {problem && (
+          <p className="error" role="alert">
+            {problem}
+          </p>
+        )}
+        <p className="help">
+          You can start the tour whenever you like from <b>Tour</b> in the top row.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 const links: { href: string; label: string; need: Role; practiceOnly?: boolean }[] = [
   { href: "/staff", label: "Order board", need: "employee" },
   { href: "/staff/orders", label: "Orders", need: "employee" },
@@ -275,6 +381,7 @@ const links: { href: string; label: string; need: Role; practiceOnly?: boolean }
   { href: "/staff/tables", label: "Table codes", need: "admin" },
   { href: "/staff/logins", label: "Logins", need: "admin" },
   { href: "/staff/practice", label: "Practice night", need: "employee", practiceOnly: true },
+  { href: "/staff/tour", label: "Tour", need: "employee", practiceOnly: true },
   { href: "/staff/account", label: "My password", need: "employee" },
 ];
 

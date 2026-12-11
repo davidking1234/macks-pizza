@@ -347,3 +347,56 @@
   .staff .code-line { font-size: 15pt; }
 }
 @page { margin: 0.5in; }
+
+/* The tour (practice site only): a ring round the real button and a card that says what to do */
+.staff .tour-ring {
+  position: fixed; top: 0; left: 0; z-index: 60; pointer-events: none; opacity: 0; border-radius: 10px;
+  box-shadow: 0 0 0 3px var(--time), 0 0 0 7px rgba(245, 197, 24, 0.35), 0 0 0 200vmax rgba(15, 25, 32, 0.42);
+}
+.staff .tour-card {
+  position: fixed; top: 0; left: 0; z-index: 70; visibility: hidden; width: min(370px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto;
+  background: #fff; color: var(--ink); border-radius: 12px; border: 2px solid var(--navy); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.32);
+  transition: transform 0.16s ease-out;
+}
+.staff .tour-card.done { border-color: var(--online); }
+.staff .tour-top { display: flex; align-items: center; gap: 8px; background: var(--navy); color: #fff; padding: 7px 8px 7px 12px; border-radius: 9px 9px 0 0; }
+.staff .tour-card.done .tour-top { background: var(--online); }
+.staff .tour-chapter { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; flex: 1; }
+.staff .tour-x { background: transparent; color: #dbe6ec; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 6px; font-size: 12px; padding: 3px 8px; }
+.staff .tour-x:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+.staff .tour-bar { height: 4px; background: #dfe6ea; }
+.staff .tour-bar span { display: block; height: 100%; background: var(--time); transition: width 0.3s; }
+.staff .tour-body { padding: 12px 14px 2px; font-size: 15px; line-height: 1.45; }
+.staff .tour-body h2 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+.staff .tour-body p { margin: 0 0 9px; }
+.staff .tour-body ul { margin: 0 0 9px; padding-left: 20px; }
+.staff .tour-body li { margin-bottom: 3px; }
+.staff .tour-tick { color: var(--online); }
+.staff .tour-already { color: var(--muted); font-style: italic; }
+.staff kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.93em; background: #fff6d6; border: 1px solid #e8d48a; border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
+.staff .tour-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px 12px; align-items: center; }
+.staff .tour-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(15, 25, 32, 0.55); display: flex; align-items: center; justify-content: center; padding: 14px; overflow-y: auto; }
+.staff .tour-welcome { width: min(520px, 100%); padding: 24px; margin: auto; }
+.staff .tour-welcome h1 { font-size: 24px; margin: 0 0 8px; }
+.staff .tour-welcome p { margin: 0 0 12px; line-height: 1.45; }
+.staff .tour-welcome .choices { display: grid; gap: 10px; margin: 16px 0 10px; }
+.staff .tour-welcome .choice { display: block; width: 100%; text-align: left; background: #fff; border: 2px solid var(--navy); border-radius: 10px; padding: 12px 14px; font-size: 16px; color: var(--ink); }
+.staff .tour-welcome .choice b { display: block; font-size: 18px; color: var(--navy); }
+.staff .tour-welcome .choice.main { background: var(--navy); color: #e6eef2; }
+.staff .tour-welcome .choice.main b { color: #fff; }
+.staff .tour-welcome .choice:disabled { opacity: 0.6; }
+.staff .chapters { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.staff .chapters li { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px; background: #fff; }
+.staff .chapters .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--desk); display: grid; place-items: center; font-weight: 700; }
+.staff .chapters li.seen .n { background: var(--online); color: #fff; }
+.staff .chapters .what { flex: 1; min-width: 0; }
+.staff .chapters .what b { display: block; }
+.staff .chapters .what span { color: var(--muted); font-size: 14px; }
+.staff .cheats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 18px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 15px; }
+.staff .cheats li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px dotted var(--line); }
+.staff .cheats kbd { flex: none; min-width: 52px; text-align: center; }
+.staff .signin .practice-hint { background: #fff6d6; border: 1px solid #e8d48a; border-radius: 8px; padding: 10px 12px; margin: 10px 0 14px; font-size: 15px; }
+.staff .signin .practice-hint p { margin: 0 0 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .staff .tour-card, .staff .tour-bar span { transition: none; }
+}

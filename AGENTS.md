@@ -181,6 +181,18 @@ Practice site:
 - Logins for David King, Bob Moloney and Jodi Adamchak. In practice mode each
   can switch between customer, employee, manager and admin.
 - Fake money through Square's test mode, and a simulator for a busy night.
+- One shared sign-in for anyone trying the practice site, at the owner's
+  request (December 2026): name `mackspizza`, password `password`, an admin.
+  It is public on purpose and written on the practice sign-in screen. It
+  must only ever work on a practice database: `loginStaff` in
+  `src/server/auth.ts` refuses the name outright on a real one and makes (or
+  repairs) the login on a practice one, and its password cannot be changed.
+  Never add it to `scripts/add-login.mjs` or a migration.
+- A hands-on tour instead of a written guide (the owner asked for this in
+  place of the PDF, which is gone). After signing in on the practice site a
+  person chooses "Take the tour" or "Go straight to the board"; the Tour
+  screen (`/staff/tour`) starts it again, one chapter at a time if wanted,
+  and holds the shorthand list.
 
 Working method:
 
@@ -370,13 +382,20 @@ Services:
   `DATABASE_URL`.
 - After a push, check `https://macks-pizza.vercel.app/api/health` reads
   `"database":"ok"`.
-- `node scripts/make-guide.mjs docs/try-it-guide.pdf`: remakes the guide the
-  family uses to try the practice site (pictures of the real screens with
-  plain directions). It needs the site running locally on port 3211
-  (`npm run build`, then `npx next start -p 3211`) and replaces the local
-  practice orders. Run it again after the look or the wording of the screens
-  changes. Starting passcodes are never written in the guide; the owner
-  hands those over himself.
+- The tour is `src/components/staff/tour/`: `chapters.tsx` is what it
+  teaches (steps as data: the screen, the words, what to point at, how to
+  tell the person did it), `Tour.tsx` draws the card and the ring and keeps
+  the place in the browser (`localStorage`, key `macks.tour`), `dom.ts`
+  finds and presses the real buttons. It blocks nothing: the person uses
+  the real screens underneath. It runs on a stopped pretend Friday
+  (2027-07-09, 6:15 PM, "steady") and follows two orders nobody else on a
+  practice night has: a phone order for "Rivera" and an online one for
+  "Dana Whitman" (`sendPracticeOnlineOrder` in `src/server/simulator.ts`,
+  the `onlineOrder` practice action). The steps find things by class names
+  and button words, so after renaming a button or changing a screen, run
+  `npx playwright test e2e/tour.spec.ts`: it takes the whole tour by hand
+  and fails where a step no longer notices or the card covers the button.
+  When a screen gains something staff must know, add a step.
 
 ## Still to do
 

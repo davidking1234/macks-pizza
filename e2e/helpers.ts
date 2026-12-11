@@ -31,7 +31,9 @@ export async function signIn(page: Page, username = "david"): Promise<void> {
   await page.goto("/staff");
   await page.getByLabel("Sign-in name").fill(username);
   await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // The practice site offers the tour straight after signing in.
+  await page.getByRole("button", { name: /Go straight to the board/ }).click();
   await expect(page.locator(".daybar")).toBeVisible();
 }
 

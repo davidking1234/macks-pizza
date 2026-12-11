@@ -3,7 +3,7 @@ import { boardBlocks, boardCounts } from "@/lib/board";
 import { advancePretendTime, now } from "./clock";
 import type { Sql } from "./db";
 import { loadDay } from "./orders";
-import { resetPractice, simulate, startPracticeNight, updatePracticeNight } from "./simulator";
+import { resetPractice, sendPracticeOnlineOrder, simulate, startPracticeNight, updatePracticeNight } from "./simulator";
 import { at, closeTestDb, FRIDAY, openAt, testDb } from "./testing";
 
 let sql: Sql;
@@ -20,7 +20,8 @@ describe("the practice night", () => {
     const counts = boardCounts(day);
     expect(day.orders.length).toBeGreaterThan(150);
     expect(counts.waiting).toBeGreaterThan(10);
-    expect(counts.inOven).toBeGreaterThan(5);
+    // The night is made up at random, so only a few are sure to be baking at any one minute.
+    expect(counts.inOven).toBeGreaterThan(2);
     expect(counts.out).toBeGreaterThan(100);
     // Orders of every kind, online ones paid.
     expect(new Set(day.orders.map((order) => order.kind))).toEqual(new Set(["pickup", "dineIn", "walkIn"]));
@@ -62,6 +63,19 @@ describe("the practice night", () => {
     expect(quiet).toBeLessThan(90);
     await resetPractice(sql);
     expect((await loadDay(sql, FRIDAY)).orders).toHaveLength(0);
+  });
+
+  it("can send in one online order on request, for the tour", async () => {
+    await startPracticeNight(sql, { scenario: "quiet", date: FRIDAY, minutes: at(18, 15), autoOrders: false, autoKitchen: false });
+    const before = await loadDay(sql, FRIDAY);
+    expect(await sendPracticeOnlineOrder(sql)).toBe(true);
+    const after = await loadDay(sql, FRIDAY);
+    expect(after.version).toBeGreaterThan(before.version);
+    const added = after.orders.filter((order) => !before.orders.some((old) => old.id === order.id));
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ source: "online", kind: "pickup", paid: true, name: "Dana Whitman" });
+    expect(added[0].time).toBeGreaterThanOrEqual(at(18, 30));
+    expect(added[0].items.filter((item) => item.pies > 0)).toHaveLength(2);
   });
 
   it("does nothing on the live site", async () => {

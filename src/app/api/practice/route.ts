@@ -5,7 +5,7 @@ import { db } from "@/server/db";
 import { ApiError, bad } from "@/server/errors";
 import { readJson, requireStaff, route } from "@/server/request";
 import { SITE_STATUS_TAG } from "@/server/site-status";
-import { practiceState, resetPractice, simulate, startPracticeNight, stopPracticeNight, updatePracticeNight, type Scenario } from "@/server/simulator";
+import { practiceState, resetPractice, sendPracticeOnlineOrder, simulate, startPracticeNight, stopPracticeNight, updatePracticeNight, type Scenario } from "@/server/simulator";
 
 async function state() {
   const sql = db();
@@ -32,7 +32,8 @@ const speeds = [1, 2, 5, 10, 30, 60];
  * Controls the practice site. `action` is one of:
  * start { scenario, date, minutes, speed?, autoKitchen?, autoOrders? },
  * update { scenario?, autoKitchen?, autoOrders? }, stop, reset,
- * clock { running?, speed? }, jump { minutes }, realTime.
+ * clock { running?, speed? }, jump { minutes }, realTime,
+ * onlineOrder (one made-up online order arrives now).
  */
 export const POST = route(async (request) => {
   await requireStaff();
@@ -85,6 +86,9 @@ export const POST = route(async (request) => {
       await simulate(sql);
       break;
     }
+    case "onlineOrder":
+      if (!(await sendPracticeOnlineOrder(sql))) throw bad("There is no room left for an online order on this practice day. Start a new practice night first.");
+      break;
     case "realTime":
       await stopPracticeNight(sql);
       await clearPretendTime(sql);

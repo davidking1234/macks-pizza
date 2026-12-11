@@ -4,6 +4,7 @@
 
 import { useState, type FormEvent } from "react";
 import { api, problemMessage } from "@/lib/api";
+import { PRACTICE_LOGIN } from "@/lib/practice-login";
 import { StaffFrame, useStaff } from "./StaffGate";
 
 export default function Account() {
@@ -33,6 +34,25 @@ export default function Account() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (staff.username === PRACTICE_LOGIN.username) {
+    return (
+      <StaffFrame>
+        <div className="page">
+          <div className="inner">
+            <div className="card" style={{ maxWidth: 480 }}>
+              <h2>My password</h2>
+              <p className="help">
+                You are signed in with the shared practice sign-in (<b>{staff.username}</b>). Everyone trying the practice site uses it, so its password stays
+                as it is.
+              </p>
+              <p className="help">On the real site each person has their own sign-in and changes their own password here.</p>
+            </div>
+          </div>
+        </div>
+      </StaffFrame>
+    );
   }
 
   return (

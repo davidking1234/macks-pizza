@@ -144,7 +144,7 @@ test("a new employee gets a passcode and must choose a password", async ({ page,
   await sam.goto("/staff");
   await sam.getByLabel("Sign-in name").fill("sam");
   await sam.getByLabel("Password").fill(passcode);
-  await sam.getByRole("button", { name: "Sign in" }).click();
+  await sam.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(sam.getByRole("heading", { name: "Welcome, Sam" })).toBeVisible();
   // Until Sam chooses a password, the passcode opens nothing else.
   expect((await context.request.get("/api/staff/board")).status()).toBe(403);

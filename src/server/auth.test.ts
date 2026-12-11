@@ -35,6 +35,28 @@ describe("staff sign-in", () => {
     expect(await staffFromToken(sql, token)).toBeNull();
   });
 
+  it("has one shared sign-in on the practice site, and never on the real one", async () => {
+    // A real site: the shared sign-in is refused, and nothing is created.
+    await sql`update practice_clock set enabled = false`;
+    await expect(loginStaff(sql, { username: "mackspizza", password: "password", ip })).rejects.toMatchObject({ status: 401 });
+    expect(await sql`select 1 from staff where username = 'mackspizza'`).toHaveLength(0);
+
+    // The practice site: it works the first time, as an admin with nothing to change.
+    await sql`update practice_clock set enabled = true`;
+    await expect(loginStaff(sql, { username: "mackspizza", password: "wrong", ip })).rejects.toMatchObject({ status: 401 });
+    const { token } = await loginStaff(sql, { username: "mackspizza", password: "password", ip });
+    expect(await staffFromToken(sql, token)).toMatchObject({ role: "admin", mustChangePassword: false, isKitchen: false });
+
+    // Someone switches it off or demotes it on the Logins screen: signing in puts it right.
+    await sql`update staff set active = false, role = 'employee' where username = 'mackspizza'`;
+    const again = await loginStaff(sql, { username: "mackspizza", password: "password", ip });
+    expect(await staffFromToken(sql, again.token)).toMatchObject({ role: "admin" });
+
+    // Back on a real site, even an existing row does not sign in.
+    await sql`update practice_clock set enabled = false`;
+    await expect(loginStaff(sql, { username: "mackspizza", password: "password", ip })).rejects.toMatchObject({ status: 401 });
+  });
+
   it("stores no passwords or session tokens in the clear", async () => {
     await createStaff(sql, { name: "Bob", username: "bob", role: "admin", password: "olive-4821-crust" });
     const { token } = await loginStaff(sql, { username: "bob", password: "olive-4821-crust", ip });

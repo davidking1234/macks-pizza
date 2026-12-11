@@ -5,6 +5,8 @@
  * stored, so a copy of the database cannot be used to sign in.
  */
 
+import { PRACTICE_LOGIN } from "@/lib/practice-login";
+import { isPractice } from "./clock";
 import { saveEmail } from "./emails";
 import { ApiError, bad } from "./errors";
 import type { Db } from "./db";
@@ -125,10 +127,21 @@ export async function loginStaff(
   const password = String(input.password ?? "");
   const tries = await noteTry(sql, signInLimits("staff", username, input.ip));
 
-  const [staff] = await sql<{ id: string; password_hash: string; is_kitchen: boolean }[]>`
+  // The shared practice sign-in does not exist on the real site, whatever the database holds.
+  const shared = username === PRACTICE_LOGIN.username;
+  if (shared && !(await isPractice(sql))) throw new ApiError(401, "That name and password do not match.");
+
+  let [staff] = await sql<{ id: string; password_hash: string; is_kitchen: boolean }[]>`
     select id, password_hash, is_kitchen from staff where username = ${username} and active`;
   if (!staff || !(await verifyPassword(password, staff.password_hash))) {
-    throw new ApiError(401, "That name and password do not match.");
+    if (!shared || password !== PRACTICE_LOGIN.password) throw new ApiError(401, "That name and password do not match.");
+    // On the practice site it is made on first use, and put right again if someone changed it.
+    [staff] = await sql<{ id: string; password_hash: string; is_kitchen: boolean }[]>`
+      insert into staff (name, username, role, is_kitchen, password_hash, must_change_password)
+      values (${PRACTICE_LOGIN.name}, ${username}, 'admin', false, ${await hashPassword(password)}, false)
+      on conflict (username) do update set password_hash = excluded.password_hash, role = 'admin',
+        is_kitchen = false, must_change_password = false, active = true
+      returning id, password_hash, is_kitchen`;
   }
   await forgetTries(sql, tries);
   return startSession(sql, { staffId: staff.id }, staff.is_kitchen ? KITCHEN_DAYS : STAFF_DAYS);
