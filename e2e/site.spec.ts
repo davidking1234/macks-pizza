@@ -97,3 +97,21 @@ test("every page is sent with the security headers", async ({ request }) => {
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
 });
+
+test("phone navigation leaves room for ordering and closes after visiting the menu", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/order");
+  const header = page.getByRole("banner");
+  const toggle = page.getByLabel("Site navigation");
+  await expect(toggle).toBeVisible();
+  expect((await header.boundingBox())!.height).toBeLessThan(130);
+  await expect(header.getByRole("link", { name: "Order Online" })).toBeInViewport({ ratio: 1 });
+  await toggle.click();
+  const menu = header.getByRole("link", { name: "Our Menu" });
+  await menu.click();
+  await expect(page).toHaveURL(/\/menu$/);
+  await expect(menu).toBeHidden();
+  await toggle.click();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+});

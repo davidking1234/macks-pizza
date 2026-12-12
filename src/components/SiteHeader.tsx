@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { navLinks, site } from "@/data/site";
+import SiteNav from "./SiteNav";
+import { site } from "@/data/site";
 import { getSiteStatus } from "@/server/site-status";
 
 export default async function SiteHeader() {
@@ -9,7 +10,7 @@ export default async function SiteHeader() {
     <header>
       {status.practice && (
         <p className="bg-amber-400 px-4 py-1 text-center text-sm text-balance font-bold text-charcoal">
-          Practice site. Orders here are pretend and no real card is ever charged.
+          Practice only · No real orders or charges
         </p>
       )}
       {status.season.closed && status.season.banner && (
@@ -18,7 +19,7 @@ export default async function SiteHeader() {
         </p>
       )}
       <div className="bg-charcoal text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 pt-2 pb-1 sm:gap-x-4 sm:px-6 sm:py-3">
+        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-1 px-2 py-2 min-[360px]:px-3 sm:gap-3 sm:px-6 sm:py-3">
           <Link href="/" aria-label={`${site.name} home`}>
             <Image
               src="/brand/logo-white.svg"
@@ -26,32 +27,13 @@ export default async function SiteHeader() {
               width={150}
               height={76}
               priority
-              className="h-auto w-20 min-[360px]:w-24 sm:w-[150px]"
+              className="h-auto w-[72px] min-[360px]:w-24 sm:w-[136px]"
             />
           </Link>
-          <nav aria-label="Main" className="order-3 w-full lg:order-none lg:w-auto">
-            <ul className={`mx-auto flex flex-wrap justify-center gap-x-4 text-base sm:gap-x-6 sm:text-lg ${
-              status.onlineOrdering ? "max-[30rem]:max-w-xs" : "max-[24rem]:max-w-60"
-            }`}>
-              {navLinks.map((link) => (
-                <li key={link.href}>
-                  <Link href={link.href} className="inline-flex min-h-10 items-center hover:underline">
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-              {status.onlineOrdering && (
-                <li>
-                  <Link href="/account" className="inline-flex min-h-10 items-center hover:underline">
-                    My Account
-                  </Link>
-                </li>
-              )}
-            </ul>
-          </nav>
-          <div className="flex items-center gap-2 text-base whitespace-nowrap sm:gap-3 sm:text-lg">
+          <SiteNav accounts={status.onlineOrdering} />
+          <div className="ml-auto flex items-center gap-2 text-sm whitespace-nowrap min-[360px]:text-base sm:gap-3 sm:text-lg lg:ml-0">
             {status.onlineOrdering && (
-              <Link href="/order" className="rounded-md bg-white px-3 py-2.5 font-bold text-navy hover:bg-sand sm:px-5">
+              <Link href="/order" className="rounded-md bg-white inline-flex min-h-11 items-center px-2 py-2 min-[360px]:px-3 font-bold text-navy hover:bg-sand sm:px-5">
                 Order Online
               </Link>
             )}
@@ -59,11 +41,11 @@ export default async function SiteHeader() {
               href={site.phone.href}
               className={
                 status.onlineOrdering
-                  ? "rounded-md border border-white/70 px-3 py-2.5 text-white hover:bg-white/10 sm:px-4"
+                  ? "rounded-md border border-white/70 inline-flex min-h-11 items-center px-2 py-2 min-[360px]:px-3 text-white hover:bg-white/10 sm:px-4"
                   : "rounded-md bg-white px-4 py-2.5 text-charcoal hover:bg-sand"
               }
             >
-              Call<span className="hidden xl:inline"> {site.phone.display}</span>
+              Call<span className="hidden xl:inline xl:ml-1"> {site.phone.display}</span>
             </a>
           </div>
         </div>

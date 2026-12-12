@@ -428,7 +428,6 @@ function MenuView({
         {where.kind === "walkIn" && <>For takeout. Pay by card when you order.</>}
       </p>
       {kind === "pickup" && <p className="mt-2 text-base leading-snug font-bold text-balance text-navy sm:text-lg" role="status">{wait}</p>}
-      {look.practice && <p className="mt-2 text-base italic text-pretty text-charcoal/75">Practice only. No real orders or payments.</p>}
       {again && lines.length > 0 && (
         <Notice tone="good" className="mt-4">
           {again === "some"

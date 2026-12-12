@@ -224,7 +224,7 @@
 .staff .drawer .log li { padding: 4px 0; border-bottom: 1px dotted var(--line); }
 
 /* Settings */
-.staff .jump { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
+.staff .page .jump { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
 .staff .page .jump a { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; white-space: nowrap; color: var(--navy); text-decoration: none; }
 .staff .section { scroll-margin-top: 8px; }
 .staff .section fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -417,8 +417,8 @@
 /* The working controls fit on screen. On phones the menus open above the
    board, so browsing the tools never changes the kitchen's scroll position. */
 .staff .bar, .staff .nav, .staff .board-controls { flex: none; }
-.staff .bar { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
-.staff .stats { align-items: center; gap: 0; }
+.staff .bar { padding-block: 6px; padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
+.staff .stats { display: flex; font-size: 14px; align-items: center; gap: 0; }
 .staff .stat { padding: 2px 14px; color: #dbe8ed; white-space: nowrap; }
 .staff .stat + .stat { border-left: 1px solid #54707e; }
 .staff .stat b { font-size: 19px; font-variant-numeric: tabular-nums; color: white; margin-right: 5px; }
