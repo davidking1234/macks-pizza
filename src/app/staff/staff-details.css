@@ -25,10 +25,15 @@
 .staff .orders-table td:not(.name, .items) { overflow-wrap: normal; }
 
 /* The same ticket opens from the board and from history. */
+.staff .scrim {
+  top: var(--staff-offset, 0px);
+  bottom: auto;
+  height: var(--staff-height, 100dvh);
+  container: ticket / size;
+}
 .staff .drawer {
   padding-top: 0;
   overscroll-behavior: contain;
-  scroll-padding-top: 84px;
 }
 .staff .drawer-heading {
   display: grid;
@@ -46,7 +51,9 @@
 .staff .drawer .order-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .staff .drawer .order-actions .btn { height: 100%; }
 .staff .drawer .order-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
-@media (min-height: 500px) {
+/* Leave space to edit when the on-screen keyboard shortens the drawer. */
+@container ticket (min-height: 500px) {
+  .staff .drawer { scroll-padding-top: 84px; }
   .staff .drawer-heading { position: sticky; top: 0; z-index: 1; }
 }
 

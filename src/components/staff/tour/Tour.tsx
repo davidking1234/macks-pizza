@@ -663,18 +663,21 @@ function scroller(element: HTMLElement): { scrollBy: (how: { top: number }) => v
 
 /**
  * For a box that sits over the whole screen: puts the keyboard on its first
- * button and keeps Tab inside it, so nobody tabs into the screen behind.
+ * button, keeps Tab inside it and returns focus to the opener on close.
  */
 export function useDialogFocus(box: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    // A group of choices is one stop for the Tab key: the one that is picked.
-    const buttons = () => [...element.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:checked:not(:disabled)")];
-    buttons()[0]?.focus();
+    const opener = document.activeElement;
+    // Include editable fields in the order drawer. A radio group is one stop.
+    const controls = () => [...element.querySelectorAll<HTMLElement>(
+      ":is(button, a[href], textarea, select, input:not([type=radio], [type=hidden]), input:checked):not(:disabled)",
+    )];
+    controls()[0]?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
-      const all = buttons();
+      const all = controls();
       if (all.length === 0) return;
       const at = all.indexOf(document.activeElement as HTMLElement);
       const next = event.shiftKey ? (at <= 0 ? all.length - 1 : at - 1) : at === all.length - 1 || at < 0 ? 0 : at + 1;
@@ -682,7 +685,10 @@ export function useDialogFocus(box: RefObject<HTMLElement | null>): void {
       all[next].focus();
     };
     element.addEventListener("keydown", onKey);
-    return () => element.removeEventListener("keydown", onKey);
+    return () => {
+      element.removeEventListener("keydown", onKey);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, [box]);
 }
 
