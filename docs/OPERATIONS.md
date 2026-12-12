@@ -36,3 +36,11 @@ Look up the original order first. The customer can check the same browser’s ch
 ## Recovery drill before launch
 
 Use a separate non-live database and disabled delivery. Verify the backup plan, retention and restore access for the actual live project. Restore a snapshot to an isolated project with no outbound provider keys. Compare order counts, totals, paid and refunded amounts, pending holds, open tickets and stamps against the saved shift report. Identify the last recovered time, reconcile the gap with Square and paper, and record the measured downtime and missing interval. Keep checkout closed until the owner approves the recovered ledger. Never replay payment or email jobs blindly after a restore. This procedure still needs a timed rehearsal with the chosen host and equipment.
+
+## Working on a phone or small tablet
+
+- **Menu** opens the staff screens and account controls. **Options** on the board has Hide finished, Side by side, sound, printing for managers and the online pause. During a guided lesson the controls stay in the top rows so the tour can point to them.
+- **Now** takes you back to the current block. Tap the date to move between days. A tinted bar means you’re looking at another date. A draft stays tied to its original day until you deliberately move it.
+- The line under the order box shows the quote or the first correction to make. Scroll inside that area for a long order. If the connection drops, keep the draft and follow the steps above.
+- **Open order** shows the ticket, payment and handoff actions. Close asks before discarding unsaved edits. Wait for the kitchen board to confirm an IN or OUT tap before tapping again.
+- **Turn back on** after a day-wide pause opens all remaining online pickup blocks. Check any times you closed separately and close them again if needed.

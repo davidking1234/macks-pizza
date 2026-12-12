@@ -108,7 +108,7 @@ export default function Practice() {
   if (!practice) {
     return (
       <StaffFrame>
-        <div className="page">
+        <div className="page staff-details">
           <div className="inner card">
             <h2>This is the live site</h2>
             <p className="help">Practice nights and pretend orders are only on the practice site, so nothing here can be mixed up with real orders.</p>
@@ -123,7 +123,7 @@ export default function Practice() {
 
   return (
     <StaffFrame>
-      <div className="page">
+      <div className="page staff-details">
         <div className="inner">
           {problem && (
             <p className="error" role="alert">
@@ -288,7 +288,7 @@ export default function Practice() {
               <>
                 <h3>See it as someone else</h3>
                 <p>
-                  The box at the top right with your name lets you see these screens as {realRole === "admin" ? "a manager or an employee" : "an employee"}, to check what
+                  Use <b>View as</b> (under <b>Menu</b> on smaller screens) to see these screens as {realRole === "admin" ? "a manager or an employee" : "an employee"}, to check what
                   each role can and cannot do. Choose your own role there to come back.
                 </p>
               </>

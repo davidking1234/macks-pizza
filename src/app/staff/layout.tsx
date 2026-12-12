@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import StaffGate from "@/components/staff/StaffGate";
 import "./staff.css";
+import "./staff-details.css";
 
 export const metadata: Metadata = {
   title: { default: "Staff", template: "%s | Mack's staff" },

@@ -395,7 +395,7 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
                 <Button className="mt-2" look="secondary" onClick={() => setCheckRound((round) => round + 1)}>Check order status</Button>
               </Notice>
             )}
-            <Button type="submit" className="mt-4 w-full text-xl" disabled={sending || cannotPay} aria-busy={sending}>
+            <Button type="submit" className="mt-4 w-full flex-wrap gap-y-0 max-sm:px-3 sm:text-xl" disabled={sending || cannotPay} aria-busy={sending}>
               {sending ? (
                 "Sending your order…"
               ) : uncertain ? (

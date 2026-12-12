@@ -70,8 +70,8 @@ export default function MenuBoard() {
   const whitePies = specialtyPies.filter((p) => p.base === "white");
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-12">
-      <div className="sticky top-0 z-10 -mx-6 bg-cream/95 px-6 py-4 backdrop-blur">
+    <div className="mx-auto max-w-4xl px-4 pt-3 pb-12 sm:px-6 sm:pt-6">
+      <div className="sticky top-0 z-10 -mx-4 border-b border-navy/15 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 sm:py-4">
         <p id="size-label" className="text-center text-sm uppercase tracking-widest">
           Choose a size to see prices
         </p>
@@ -87,7 +87,7 @@ export default function MenuBoard() {
               role="radio"
               aria-checked={s.id === sizeId}
               onClick={() => setSizeId(s.id)}
-              className={`min-h-12 px-1 py-2 text-center text-base leading-tight sm:text-lg ${
+              className={`min-h-12 cursor-pointer px-1 py-2 text-center text-base leading-tight focus-visible:outline-2 focus-visible:-outline-offset-4 sm:text-lg ${
                 s.id === sizeId ? "bg-navy text-white" : "bg-white text-navy hover:bg-sand"
               }`}
             >
@@ -95,10 +95,10 @@ export default function MenuBoard() {
             </button>
           ))}
         </div>
-        <p className="mt-2 text-center italic">{size.detail}</p>
+        <p className="mt-1 text-center text-base italic sm:text-lg">{size.detail}</p>
       </div>
 
-      <section className="mt-8">
+      <section className="mt-5 sm:mt-8">
         <SectionHeading>Pizza Pie</SectionHeading>
         {sizeId === "glutenFree" && <GlutenFreeNotice className="mt-3" />}
         <ul className="mt-4 space-y-4">

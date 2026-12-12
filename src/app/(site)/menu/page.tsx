@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Our Menu" };
 export default function MenuPage() {
   return (
     <>
-      <section className="relative flex h-64 items-center justify-center overflow-hidden bg-charcoal text-white">
+      <section className="relative flex h-36 items-center justify-center overflow-hidden bg-charcoal text-white sm:h-64">
         <Image
           src="/photos/tossing-dough.jpg"
           alt="Tossing pizza dough in the kitchen at Mack's"

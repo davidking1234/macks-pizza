@@ -2,13 +2,14 @@
 
 /** The panel that opens when an order on the board is tapped. */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiProblem, api, problemMessage } from "@/lib/api";
 import { cardDifference, type BoardOrder } from "@/lib/board";
 import { formatTime } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
 import { formatDay } from "@/lib/time";
 import { useStaff } from "./StaffGate";
+import { useDialogFocus } from "./tour/Tour";
 
 export type OrderDetail = BoardOrder & { date: string; email?: string; shorthand: string; revision: string };
 type Detail = OrderDetail;
@@ -34,6 +35,8 @@ export default function OrderDrawer({
   const [busy, setBusy] = useState(false);
   const [override, setOverride] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const drawer = useRef<HTMLElement>(null);
+  useDialogFocus(drawer);
 
   useEffect(() => {
     let alive = true;
@@ -49,11 +52,18 @@ export default function OrderDrawer({
     };
   }, [orderId]);
 
+  const dirty = order !== null && text !== order.shorthand;
+  const requestClose = useCallback(() => {
+    if (!dirty || window.confirm("Discard your unsaved changes to this order?")) onClose();
+  }, [dirty, onClose]);
+
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing && !event.repeat) requestClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [requestClose]);
 
   async function act(body: Record<string, unknown>, close = false) {
     if (readOnly || busy) return;
@@ -79,13 +89,13 @@ export default function OrderDrawer({
   const cancelled = order?.status === "cancelled";
 
   return (
-    <div className="scrim" onClick={onClose}>
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Order" onClick={(event) => event.stopPropagation()}>
-        <div className="actions" style={{ justifyContent: "space-between" }}>
+    <div className="scrim" onClick={requestClose}>
+      <aside ref={drawer} className="drawer" role="dialog" aria-modal="true" aria-label="Order" onClick={(event) => event.stopPropagation()}>
+        <div className="drawer-heading">
           <h2>
             {order ? `${formatTime(order.time)} ${order.table && order.table !== "counter" ? order.table.toUpperCase() : (order.name ?? "Walk-in")}` : "Order"}
           </h2>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={requestClose}>
             Close
           </button>
         </div>
@@ -152,8 +162,8 @@ export default function OrderDrawer({
                   </span>
                   <textarea className="input" value={text} onChange={(event) => { setText(event.target.value); setOverride(false); setProblem(""); }} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                 </label>
-                <div className="actions">
-                  <button type="button" className="btn primary" disabled={readOnly || busy || text.trim() === "" || text === order.shorthand} onClick={() => act({ action: "edit", text })}>
+                <div className="actions order-actions">
+                  <button type="button" className="btn primary" disabled={readOnly || busy || text.trim() === "" || !dirty} onClick={() => act({ action: "edit", text })}>
                     Save changes
                   </button>
                   {!paidByCard && (

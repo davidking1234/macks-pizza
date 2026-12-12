@@ -14,10 +14,10 @@ import { formatTime, pickupNumber } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
 import { staffQuote } from "@/lib/staff-schedule";
 import QuickEntry from "./QuickEntry";
-import { addDays, formatClock, formatDay } from "@/lib/time";
+import { addDays, formatClock, formatDay, formatDayShort } from "@/lib/time";
 import OrderDrawer from "./OrderDrawer";
 import { keepSeen, lastSeen } from "./seen";
-import { StaffFrame, useStaff } from "./StaffGate";
+import { StaffFrame, StaffPanel, useCompactStaff, useStaff } from "./StaffGate";
 
 const POLL_MS = 3000;
 type Layout = "list" | "columns";
@@ -51,6 +51,7 @@ const speaker: { on: boolean; context: AudioContext | null } = { on: false, cont
 
 export default function Board() {
   const { reload, can } = useStaff();
+  const compact = useCompactStaff();
   // Coming back to the board shows today as it was a moment ago, while a fresh look is on its way.
   const [day, setDay] = useState<BoardDay | null>(() => lastSeen<BoardDay>("board"));
   /** The day being looked at. Null follows today. */
@@ -273,6 +274,34 @@ export default function Board() {
     : [];
   const allPaused = remaining.length > 0 && remaining.every((block) => day!.closedBlocks.includes(block));
 
+  const dateControls = day && (
+    <div className="date-controls">
+      <button type="button" aria-label="Day before" onClick={() => setDate(addDays(day.date, -1))}>‹</button>
+      <span className="day">{isToday && "Today, "}{formatDayShort(day.date)}</span>
+      <button type="button" aria-label="Day after" onClick={() => setDate(addDays(day.date, 1))}>›</button>
+    </div>
+  );
+  const options = (
+    <div className="board-options">
+      <button type="button" aria-pressed={hideDone} onClick={toggleHideDone}>
+        Hide finished
+      </button>
+      <button type="button" aria-pressed={layout === "columns"} onClick={() => chooseLayout(layout === "columns" ? "list" : "columns")}>
+        Side by side
+      </button>
+      {/* The label says what a tap does, so it is not a pressed/unpressed button; "on" keeps it highlighted while sound is on. */}
+      <button type="button" className={sound ? "on" : undefined} onClick={toggleSound}>
+        {sound ? "Turn sound off" : "Turn sound on"}
+      </button>
+      {day && can("manager") && <button type="button" onClick={() => window.print()}>Print open orders</button>}
+      {day?.window && remaining.length > 0 && (
+        <button type="button" className={allPaused ? "btn danger" : "pause-orders"} disabled={readOnly} onClick={() => pauseOnline(!allPaused)}>
+          {allPaused ? "Online orders paused: turn back on" : "Pause online orders"}
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <StaffFrame
       bar={
@@ -281,7 +310,7 @@ export default function Board() {
             <span className="clock" title={day.now.pretend ? "Practice time" : undefined}>
               {formatClock(day.now.minutes)}
             </span>
-            <div className="stats" aria-label="Pies today">
+            <div className="stats" aria-label="Pies on this board">
               <span className="stat">
                 <b>{counts.waiting}</b>waiting
               </span>
@@ -296,49 +325,35 @@ export default function Board() {
         )
       }
     >
-      <div className="daybar">
-        {day && (
-          <>
-            <button type="button" aria-label="Day before" onClick={() => setDate(addDays(day.date, -1))}>
-              ‹
-            </button>
-            <span className="day">{isToday ? `Today, ${formatDay(day.date)}` : formatDay(day.date)}</span>
-            <button type="button" aria-label="Day after" onClick={() => setDate(addDays(day.date, 1))}>
-              ›
-            </button>
-            {!isToday && (
-              <button type="button" onClick={() => setDate(null)}>
-                Back to today
-              </button>
-            )}
-          </>
-        )}
+      <div className={`daybar board-controls${compact ? " compact" : ""}${isToday ? "" : " another-day"}`}>
+        {compact && day ? (
+          <StaffPanel title="Change day" label={<>
+            <span>{isToday ? "Today" : "Viewing"} ▾</span>
+            <b>{formatDayShort(day.date)}</b>
+          </>}>
+            {dateControls}
+            {!isToday && <button type="button" onClick={() => setDate(null)}>Back to today</button>}
+          </StaffPanel>
+        ) : dateControls}
+        {!isToday && <button type="button" onClick={() => setDate(null)}>Back to today</button>}
         <span className="wait-quote">
-          {day && !readOnly && isToday && (next != null ? <>1 pie <b>#{pickupNumber(next)} · {formatClock(next)}</b> · ~{next - day.now.minutes} min</> : "No pickup times left")}
+          {day && !readOnly && isToday && (next != null ? (
+            <><span>1 pie · ~{next - day.now.minutes} min</span> <b>#{pickupNumber(next)} · {formatClock(next)}</b></>
+          ) : "No pickup times left")}
         </span>
-        {day && can("manager") && <button type="button" onClick={() => window.print()}>Print open orders</button>}
         {isToday && (
-          <button type="button" onClick={jumpToNow}>
-            Jump to now
+          <button type="button" className="jump" aria-label="Jump to now" onClick={jumpToNow}>
+            {compact ? "Now" : "Jump to now"}
           </button>
         )}
-        <button type="button" aria-pressed={hideDone} onClick={toggleHideDone}>
-          Hide finished
-        </button>
-        <button type="button" aria-pressed={layout === "columns"} onClick={() => chooseLayout(layout === "columns" ? "list" : "columns")}>
-          Side by side
-        </button>
-        {/* The label says what a tap does, so it is not a pressed/unpressed button; "on" keeps it highlighted while sound is on. */}
-        <button type="button" className={sound ? "on" : undefined} onClick={toggleSound}>
-          {sound ? "Turn sound off" : "Turn sound on"}
-        </button>
-        {day?.window && remaining.length > 0 && (
-          <button type="button" className={allPaused ? "btn danger" : undefined} disabled={readOnly} onClick={() => pauseOnline(!allPaused)}>
-            {allPaused ? "Online orders paused: turn back on" : "Pause online orders"}
-          </button>
-        )}
+        {compact ? (
+          <StaffPanel title="Board options" label={allPaused ? "Paused" : "Options"}>
+            {options}
+            {allPaused && <p>Turning online orders back on reopens every remaining time, including times you closed separately.</p>}
+          </StaffPanel>
+        ) : options}
       </div>
-
+      {compact && allPaused && <div className="notice bad" role="status">Online orders paused. Open Options to resume.</div>}
       {stale && day && (
         <div className="notice bad" role="alert">
           {connected ? `Updates stopped. Last board at ${formatClock(day.now.minutes)}. Keep this open. Use paper and check online orders on another connection.` : "Checking the last board. Wait for a fresh copy before taking orders."}
@@ -450,6 +465,7 @@ function OrderCard({
                 type="button"
                 className={`stamp in${item.stage !== "waiting" ? " on" : ""}`}
                 disabled={readOnly || busyItems.has(item.id)}
+                aria-busy={busyItems.has(item.id)}
                 aria-pressed={item.stage !== "waiting"}
                 aria-label={`${item.text}: in the oven`}
                 onClick={() => onStamp(item, item.stage === "waiting" ? "in" : item.stage === "in" ? "waiting" : "in")}
@@ -460,6 +476,7 @@ function OrderCard({
                 type="button"
                 className={`stamp out${item.stage === "out" ? " on" : ""}`}
                 disabled={readOnly || busyItems.has(item.id)}
+                aria-busy={busyItems.has(item.id)}
                 aria-pressed={item.stage === "out"}
                 aria-label={`${item.text}: out of the oven`}
                 onClick={() => onStamp(item, item.stage === "out" ? "in" : "out")}
@@ -486,7 +503,7 @@ function OrderCard({
         {order.priceUnsure && <span className="chip check">CHECK PRICE</span>}
         {finished && order.status !== "done" && <span className="chip togo">PIES OUT</span>}
         {order.status === "done" && <span className="chip togo">DONE</span>}
-        <span className="more">Edit order</span>
+        <span className="more">Open order</span>
       </button>
     </article>
   );

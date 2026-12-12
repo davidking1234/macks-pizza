@@ -19,3 +19,5 @@ another local port with that same database name). The test database is wiped.
 
 No real card, Square account or email is ever touched: the test database is a
 practice site, which only takes the test card 4111 1111 1111 1111.
+
+The staff mobile tests measure the actual input rectangle from an unfinished half topping through an over-capacity review. They cover 320–1280 CSS pixels, a short viewport to model typing, menu navigation, date changes, unsaved edits and lost connectivity. Also check a physical iPhone with Safari’s keyboard visible before launch. Desktop viewport emulation cannot reproduce the system keyboard or Safari toolbar transitions.

@@ -90,7 +90,7 @@ export default function TableCodes() {
 
   return (
     <StaffFrame>
-      <div className="page codes-page">
+      <div className="page staff-details codes-page">
         <div className="inner">
           <div className="card no-print">
             <h2>Table codes</h2>

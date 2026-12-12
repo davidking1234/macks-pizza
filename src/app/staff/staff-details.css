@@ -1,0 +1,107 @@
+/* The staff forms and history screens share a scroll area below the navigation. */
+@media screen {
+  .staff .staff-details, .staff .drawer {
+    --muted: #54616b;
+    overflow-wrap: anywhere;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .staff .staff-details .btn, .staff .drawer .btn, .staff .orders-day button { min-height: 40px; }
+  .staff .staff-details .field, .staff .entry-line .input { min-width: 0; }
+  .staff .staff-details .fields.two { align-items: end; }
+  .staff .staff-details .tiles { gap: 6px; }
+  .staff .staff-details .tile { flex: 1 0 auto; padding: 9px 12px; }
+  .staff .staff-details .tile b { white-space: nowrap; }
+}
+
+/* Keep the date arrows together and the return button reachable after a long search. */
+.staff .orders-day { flex-wrap: wrap; }
+.staff .orders-day .day-stepper { display: flex; align-items: center; gap: 8px; }
+.staff .orders-day .day-stepper button { min-width: 40px; font-size: 22px; line-height: 1; }
+.staff .orders-day .day-stepper .day { white-space: normal; text-align: center; }
+.staff .orders-day > .day { overflow: hidden; text-overflow: ellipsis; }
+.staff .orders-day > button { flex: none; }
+.staff .orders-day input.daypick { min-height: 40px; font-size: 16px; }
+.staff .orders-search .btn { flex: none; }
+.staff .orders-table td:not(.name, .items) { overflow-wrap: normal; }
+
+/* The same ticket opens from the board and from history. */
+.staff .scrim {
+  top: var(--staff-offset, 0px);
+  bottom: auto;
+  height: var(--staff-height, 100dvh);
+  container: ticket / size;
+}
+.staff .drawer {
+  padding-top: 0;
+  overscroll-behavior: contain;
+}
+.staff .drawer-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  background: var(--paper);
+  padding: 10px 0;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.staff .drawer-heading h2 { font-weight: 700; }
+.staff .drawer .lines li > :last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.staff .drawer textarea.input { resize: vertical; font-weight: 400; }
+.staff .drawer .order-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.staff .drawer .order-actions .btn { height: 100%; }
+.staff .drawer .order-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Leave space to edit when the on-screen keyboard shortens the drawer. */
+@container ticket (min-height: 500px) {
+  .staff .drawer { scroll-padding-top: 84px; }
+  .staff .drawer-heading { position: sticky; top: 0; z-index: 1; }
+}
+
+/* Reports keep the day beside its figures as the table scrolls horizontally. */
+.staff .daily-sales:focus-visible { outline: 3px solid var(--warn); }
+.staff .daily-sales :is(th, td):first-child { position: sticky; left: 0; background: var(--paper); box-shadow: 1px 0 var(--line); }
+.staff .daily-sales td.num { white-space: nowrap; }
+.staff .two-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.staff .bars.items .bar-label { white-space: normal; }
+
+/* Settings keep each pair of times on one line, even if the Open switch wraps. */
+.staff .hours-range { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+.staff .hours-range > span { flex: none; }
+.staff .hours-range input.input.time { min-width: 0; }
+.staff .special-row > .field { max-width: 100%; }
+.staff .staff-details .jump { flex-wrap: wrap; overflow: visible; }
+.staff .staff-details .jump a { padding-block: 8px; }
+
+@media screen and (max-width: 680px) {
+  .staff .staff-details .card { padding: 12px; margin-bottom: 10px; }
+  .staff .staff-details .tile { padding: 8px; }
+  .staff .staff-details .tile b { font-size: 19px; }
+  .staff .staff-details .picks { display: grid; grid-template-columns: 1fr 1fr; }
+  .staff .staff-details .picks .btn { height: 100%; }
+  .staff .staff-details .picks .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .staff .orders-day .day-stepper { width: 100%; justify-content: space-between; }
+  .staff .orders-day { justify-content: center; }
+  .staff .staff-details .logins-table select.input.role { font-size: 16px; }
+  .staff .staff-details .email-head .when { white-space: normal; }
+  .staff .subcard table.table.stack { padding: 0 8px; width: 100%; }
+  .staff .subcard table.table.stack tr td:first-child { font-weight: 700; }
+  .staff .staff-details .hours-row { padding: 9px 0; }
+  .staff .staff-details .hours-range input.input.time { width: 100%; max-width: 145px; padding-inline: 4px; }
+}
+
+@media screen and (max-width: 500px) {
+  .staff #pies table.table { table-layout: fixed; width: 100%; }
+  .staff #pies table.table :is(th, td) { padding: 5px 3px; white-space: normal; }
+  .staff #pies table.table th:first-child { width: 35%; }
+  .staff #pies table.table input { min-width: 0; padding-inline: 6px; }
+  .staff .staff-details .hours-row > b { width: 100%; }
+  .staff .staff-details .hours-inputs { width: 100%; }
+  .staff .staff-details .hours-range { flex: 1 0 240px; }
+  .staff .staff-details .special-row .field { width: 100%; }
+  .staff .staff-details .pretend-time b { display: block; width: fit-content; margin-bottom: 4px; }
+  .staff .staff-details .handout .passcode { font-size: 24px; }
+}
+
+@media (pointer: coarse), (max-width: 680px) {
+  .staff .staff-details :is(.btn, .input, .tick, .tickline, .switch), .staff .drawer .btn { min-height: 44px; }
+}

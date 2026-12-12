@@ -1,0 +1,171 @@
+.entry {
+  flex: none;
+  background: var(--paper);
+  border-top: 2px solid var(--navy);
+  padding: 8px 12px max(6px, env(safe-area-inset-bottom));
+}
+
+/* Neither the action label nor the readback can move the typing target. */
+.row {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) 128px;
+  gap: 8px;
+  height: 46px;
+}
+
+.row input,
+.row select {
+  min-width: 0;
+  width: 100%;
+  background: var(--paper);
+  border: 1px solid var(--navy);
+  border-radius: 7px;
+  padding-inline: 10px;
+  font: inherit;
+}
+
+.row input {
+  font-size: 18px;
+}
+
+.row select {
+  color: var(--navy);
+  font-weight: 700;
+  padding-inline: 6px;
+}
+
+.entry .row button,
+.entry .preview button {
+  border-radius: 7px;
+  background: var(--navy);
+  color: white;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.entry .row .confirm {
+  background: var(--out);
+}
+
+.preview {
+  display: flex;
+  gap: 8px;
+  height: 44px;
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 22px;
+  color: #475763;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry .preview button {
+  flex: none;
+  align-self: center;
+  padding-inline: 10px;
+  min-height: 44px;
+  background: #edf5fa;
+  color: var(--navy);
+  border: 1px solid var(--navy);
+}
+
+.details {
+  flex: 1;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  /* The shadows are covered at the start/end of the scrollable readback. */
+  background:
+    linear-gradient(white, transparent) top / 100% 15px local,
+    linear-gradient(transparent, white) bottom / 100% 15px local,
+    linear-gradient(#1537492b, transparent) top / 100% 6px scroll,
+    linear-gradient(transparent, #1537492b) bottom / 100% 6px scroll;
+  background-repeat: no-repeat;
+}
+
+.details:focus-visible {
+  outline: 2px solid var(--warn);
+  outline-offset: 1px;
+}
+
+.summary,
+.hints {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+
+.details b {
+  color: var(--ink);
+}
+
+.details .saved {
+  color: var(--online);
+}
+
+.warn {
+  color: var(--out);
+}
+
+.promise {
+  color: var(--navy);
+  font-size: 16px;
+}
+
+.readback {
+  color: var(--ink);
+}
+
+@media (max-width: 740px) {
+  .entry {
+    padding: 6px 8px max(5px, env(safe-area-inset-bottom));
+  }
+
+  .row {
+    grid-template-columns: 88px minmax(0, 1fr) 70px;
+    gap: 6px;
+    height: 44px;
+  }
+
+  .row input {
+    font-size: 16px;
+    padding-inline: 7px;
+  }
+
+  .row select {
+    padding-inline: 4px 0;
+    font-size: 16px;
+  }
+
+  .entry .row button,
+  .entry .preview button {
+    font-size: 14px;
+  }
+
+  .preview {
+    height: 60px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .promise {
+    font-size: 15px;
+  }
+
+  .summary {
+    display: block;
+  }
+
+  .summary > span {
+    display: block;
+  }
+
+  .hints {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+  }
+
+  .hints > span:last-child {
+    grid-column: 1 / -1;
+  }
+}

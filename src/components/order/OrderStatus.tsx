@@ -176,8 +176,8 @@ function OrderReceipt({ code, token: key }: { code: string; token: string }) {
             <p className={`font-heading text-7xl font-bold tabular-nums leading-none sm:text-8xl ${cancelled ? "text-charcoal/40 line-through" : "text-navy"} mt-3`}>
               {pickupNumber(order.time)}
             </p>
-            <p className="mt-3 text-xl">
-              {!cancelled && "Ready at "}<strong>{formatClock(order.time)}</strong> · {formatDay(order.date)}
+            <p className="mt-3 text-xl text-balance">
+              {!cancelled && "Ready at "}<strong className="whitespace-nowrap">{formatClock(order.time)}</strong> · {formatDay(order.date)}
             </p>
             {!cancelled && <p className="mt-3 text-xl font-bold">Give your number and name at pickup.</p>}
           </>

@@ -27,7 +27,7 @@ export default function TipPicker({ percents, subtotal, choice, onChange }: Prop
             name="tip"
             checked={choice.kind === "percent" && choice.percent === percent}
             onChange={() => onChange({ kind: "percent", percent })}
-            className="flex-col justify-center text-center"
+            className="flex-col justify-center text-center max-sm:px-1"
           >
             <span className="font-heading font-bold">{percent}%</span>
             <span className="font-heading text-base tabular-nums opacity-85">{formatMoney(percentTip(subtotal, percent))}</span>

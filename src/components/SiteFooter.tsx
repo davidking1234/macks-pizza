@@ -4,13 +4,13 @@ import { site } from "@/data/site";
 export default function SiteFooter() {
   return (
     <footer className="bg-charcoal px-6 py-10 text-center text-sand">
-      <p className="font-heading text-xl text-white">{site.name}</p>
-      <p className="mt-2">
+      <p className="font-heading text-xl text-balance text-white">{site.name}</p>
+      <p className="mt-2 text-balance">
         <a href={site.address.mapUrl} className="hover:underline">
           {site.address.street}, {site.address.cityStateZip}
         </a>
-        {" · "}
-        <a href={site.phone.href} className="hover:underline">
+        <span className="hidden sm:inline"> · </span>
+        <a href={site.phone.href} className="block whitespace-nowrap hover:underline sm:inline">
           {site.phone.display}
         </a>
       </p>

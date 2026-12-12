@@ -41,12 +41,12 @@ export const linkClass = `rounded-sm text-navy underline underline-offset-4 hove
  * the page fills in.
  */
 export function OrderPage({ children, narrow = false }: { children: ReactNode; narrow?: boolean }) {
-  return <div className={`mx-auto min-h-[100svh] w-full px-4 py-8 sm:px-6 sm:py-10 ${narrow ? "max-w-2xl" : "max-w-6xl"}`}>{children}</div>;
+  return <div className={`mx-auto min-h-[100svh] w-full px-4 pt-4 pb-8 wrap-anywhere sm:px-6 sm:py-10 ${narrow ? "max-w-2xl" : "max-w-6xl"}`}>{children}</div>;
 }
 
 export function PageTitle({ children, ...props }: ComponentProps<"h1">) {
   return (
-    <h1 tabIndex={-1} className="text-3xl font-bold text-navy outline-none sm:text-4xl" {...props}>
+    <h1 tabIndex={-1} className="text-2xl font-bold text-balance text-navy outline-none min-[380px]:text-3xl sm:text-4xl" {...props}>
       {children}
     </h1>
   );
@@ -96,7 +96,7 @@ export function Notice({ tone = "info", children, className = "" }: { tone?: Ton
 
 /** An amount of money in the heading type, with digits that do not jiggle as it changes. */
 export function Money({ cents, className = "" }: { cents: number; className?: string }) {
-  return <span className={`font-heading tabular-nums ${className}`}>{formatMoney(cents)}</span>;
+  return <span className={`font-heading tabular-nums whitespace-nowrap ${className}`}>{formatMoney(cents)}</span>;
 }
 
 /** Typed text uses the heading type, like the prices, so numbers look the same everywhere. */
@@ -248,7 +248,7 @@ export function Stepper({
 }) {
   const round = `flex size-11 cursor-pointer items-center justify-center rounded-full border border-navy bg-white font-heading text-xl leading-none text-navy hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`;
   return (
-    <div className="inline-flex items-center gap-1" role="group" aria-label={`How many: ${label}`}>
+    <div className="inline-flex shrink-0 items-center gap-1" role="group" aria-label={`How many: ${label}`}>
       <button type="button" className={round} disabled={value <= min} onClick={() => onChange(value - 1)} aria-label={`One fewer ${label}`}>
         <span aria-hidden>&minus;</span>
       </button>
@@ -259,6 +259,34 @@ export function Stepper({
       <button type="button" className={round} disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={`One more ${label}`}>
         <span aria-hidden>+</span>
       </button>
+    </div>
+  );
+}
+
+/** Keep the quantity controls and price visible while choosing toppings. */
+export function BuilderActions({
+  children,
+  editing,
+  blocked,
+  cents,
+  warning,
+}: {
+  children: ReactNode;
+  editing: boolean;
+  blocked: boolean;
+  cents: number;
+  warning?: ReactNode;
+}) {
+  return (
+    <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
+      {warning}
+      <div className="flex items-center justify-between gap-3">
+        {children}
+        <Button type="submit" className="min-w-0 flex-1 flex-col gap-y-0 max-sm:px-2 min-[420px]:flex-row min-[420px]:justify-evenly sm:max-w-xs" disabled={blocked}>
+          <span>{editing ? "Save changes" : "Add to order"}</span>
+          <Money cents={cents} className="font-bold" />
+        </Button>
+      </div>
     </div>
   );
 }

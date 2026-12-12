@@ -11,7 +11,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { api, problemMessage } from "@/lib/api";
 import { PRACTICE_LOGIN } from "@/lib/practice-login";
 import { addDays } from "@/lib/time";
@@ -77,6 +77,26 @@ function firstLooks(me: Me): string[] {
 }
 
 export default function StaffGate({ children }: { children: ReactNode }) {
+  // Safari can pan the layout viewport when its keyboard opens. Fit the
+  // staff surface to the visible area without interfering with pinch zoom.
+  useEffect(() => {
+    const screen = document.querySelector<HTMLElement>(".staff");
+    const viewport = window.visualViewport;
+    if (!screen || !viewport) return;
+    function fit() {
+      if (!viewport || !screen || viewport.scale !== 1) return;
+      screen.style.setProperty("--staff-height", viewport.height + "px");
+      screen.style.setProperty("--staff-offset", viewport.offsetTop + "px");
+      screen.classList.toggle("short-screen", viewport.height < 430);
+    }
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+    };
+  }, []);
   const [me, setMe] = useState<Me | null>(null);
   const [problem, setProblem] = useState("");
   /** True from signing in on the form until the person has chosen the tour or the board. */
@@ -373,7 +393,7 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
               {busy ? ways.find((one) => one.way === way)?.busy || "Continue" : "Continue"}
             </button>
             <span className="help">
-              The tour, and single chapters, are always under <b>Tour</b> in the top row.
+              The tour, and single chapters, are under <b>Tour</b>. On smaller screens, open <b>Menu</b> first.
             </span>
           </div>
         </form>
@@ -395,6 +415,43 @@ const links: { href: string; label: string; need: Role; practiceOnly?: boolean }
   { href: "/staff/account", label: "My password", need: "employee" },
 ];
 
+function watchWidth(update: () => void) {
+  const query = window.matchMedia("(max-width: 1120px)");
+  query.addEventListener("change", update);
+  return () => query.removeEventListener("change", update);
+}
+
+// Guided lessons point at the actual tools, so keep them in view during a lesson.
+export function useCompactStaff() {
+  const narrow = useSyncExternalStore(watchWidth, () => window.matchMedia("(max-width: 1120px)").matches, () => false);
+  const tour = useTour();
+  return narrow && !tour.place;
+}
+
+export function StaffPanel({ label, title, children }: { label: ReactNode; title: string; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button type="button" className="panel-trigger" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        {label}
+      </button>
+      <dialog ref={dialog} className="staff-panel" aria-label={title}
+        onClick={event => {
+          const target = event.target as HTMLElement;
+          if (target === event.currentTarget || target.closest("a, button")) dialog.current?.close();
+        }}>
+        <div className="panel-body">
+          <div className="panel-heading">
+            <h2>{title}</h2>
+            <button type="button" className="btn">Close</button>
+          </div>
+          {children}
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 /** The navy bar and the row of links at the top of every staff screen. */
 export function StaffFrame({ children, bar }: { children: ReactNode; bar?: ReactNode }) {
   const staff = useStaff();
@@ -410,48 +467,64 @@ export function StaffFrame({ children, bar }: { children: ReactNode; bar?: React
     staff.reload();
   }
 
+  const compact = useCompactStaff();
+  const tools = (
+    <div className="tools">
+      {staff.realRole !== "employee" && (
+        <a className="site-link" href="/order" target="_blank" rel="noreferrer">
+          Customer site
+        </a>
+      )}
+      {staff.realRole !== "employee" && (
+        <label className="viewas">
+          View as
+          <select aria-label="View as" value={staff.role} onChange={(event) => switchRole(event.target.value)}>
+            {(["admin", "manager", "employee"] as Role[])
+              .filter((role) => rank[role] <= rank[staff.realRole])
+              .map((role) => (
+                <option key={role} value={role}>
+                  {roleNames[role]}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      <button type="button" onClick={signOut}>
+        Sign out{staff.realRole === "employee" ? ` (${staff.name.split(" ")[0]})` : ""}
+      </button>
+    </div>
+  );
+  const navigation = (
+    <nav className="nav" aria-label="Staff screens">
+      {links
+        .filter((link) => staff.can(link.need) && (!link.practiceOnly || staff.practice))
+        .map((link) => (
+          <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined}>
+            {link.label}
+          </Link>
+        ))}
+    </nav>
+  );
   return (
     <>
-      <div className="bar">
-        <Link className="brand" href="/staff">
-          Mack&apos;s order board
+      <div className={compact ? "bar compact" : "bar"}>
+        <Link className="brand" href="/staff" aria-label="Mack's order board">
+          Mack&apos;s<span> order board</span>
         </Link>
         {staff.practice && <span className="practice">PRACTICE</span>}
         {bar}
-        <div className="tools">
-          {staff.realRole !== "employee" && (
-            <a className="site-link" href="/order" target="_blank" rel="noreferrer">
-              Customer site
-            </a>
-          )}
-          {staff.realRole !== "employee" && (
-            <label className="viewas">
-              View as
-              <select aria-label="View as" value={staff.role} onChange={(event) => switchRole(event.target.value)}>
-                {(["admin", "manager", "employee"] as Role[])
-                  .filter((role) => rank[role] <= rank[staff.realRole])
-                  .map((role) => (
-                    <option key={role} value={role}>
-                      {roleNames[role]}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          <button type="button" onClick={signOut}>
-            Sign out{staff.realRole === "employee" ? ` (${staff.name.split(" ")[0]})` : ""}
-          </button>
-        </div>
+        {compact ? (
+          <StaffPanel title="Staff menu" label={<>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 18 18" stroke="currentColor" strokeWidth="1.7">
+              <path d="M1 3h16M1 9h16M1 15h16" />
+            </svg> Menu
+          </>}>
+            {navigation}
+            {tools}
+          </StaffPanel>
+        ) : tools}
       </div>
-      <nav className="nav" aria-label="Staff screens">
-        {links
-          .filter((link) => staff.can(link.need) && (!link.practiceOnly || staff.practice))
-          .map((link) => (
-            <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined}>
-              {link.label}
-            </Link>
-          ))}
-      </nav>
+      {!compact && navigation}
       {children}
     </>
   );
