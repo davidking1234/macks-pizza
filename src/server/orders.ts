@@ -339,6 +339,8 @@ export async function pickupDays(sql: Db, pies: number): Promise<{ open: boolean
 }
 
 export interface OnlineOrderInput {
+  /** A stale page can quote an old menu price. Compare it with the server's own calculation. */
+  expectedTotalCents?: unknown;
   items: unknown;
   date: unknown;
   block: unknown;
@@ -362,6 +364,13 @@ export interface PlacedOrder {
   time: number;
   date: string;
   movedToLaterBlock: boolean;
+}
+
+/** Older clients did not send a quote. The charge amount always comes from server pricing. */
+function checkQuotedTotal(quoted: unknown, total: number) {
+  if (quoted !== undefined && quoted !== total) {
+    throw new ApiError(409, "The menu price changed. Refresh the page and check your total before placing this order.");
+  }
 }
 
 function tipAmount(value: unknown, subtotal: number): number {
@@ -600,6 +609,7 @@ export async function placeOnlineOrder(sql: Sql, input: OnlineOrderInput): Promi
   const lines = boardLines(items);
   const subtotal = lines.reduce((sum, line) => sum + line.price, 0);
   const tip = tipAmount(input.tipCents, subtotal);
+  checkQuotedTotal(input.expectedTotalCents, subtotal + tip);
   const key = idempotencyKey(input.idempotencyKey);
   const stored = storedKey(key);
   const token = manageToken(key);
@@ -685,6 +695,7 @@ export async function placeOnlineOrder(sql: Sql, input: OnlineOrderInput): Promi
 // Ordering from a phone inside the restaurant
 
 export interface InPersonOrderInput {
+  expectedTotalCents?: unknown;
   mode: "dineIn" | "walkIn";
   table?: unknown;
   /** The key from the code the guest scanned (see table-keys.ts). */
@@ -737,6 +748,7 @@ export async function placeInPersonOrder(sql: Sql, input: InPersonOrderInput): P
   const lines = boardLines(items);
   const subtotal = lines.reduce((sum, line) => sum + line.price, 0);
   const tip = payNow ? tipAmount(input.tipCents, subtotal) : 0;
+  checkQuotedTotal(input.expectedTotalCents, subtotal + tip);
   const key = idempotencyKey(input.idempotencyKey);
   const stored = storedKey(key);
   const token = manageToken(key);

@@ -82,6 +82,14 @@ describe("online pickup orders", () => {
     expect(email.body_text).toContain(`/order/${placed.code}#k=${placed.token}`);
   });
 
+  it("requires a new price review before placing or charging a stale browser quote", async () => {
+    const input = online({ tipCents: 300, expectedTotalCents: 2800 });
+    await expect(placeOnlineOrder(sql, input)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/price changed/) });
+    expect(await sql`select id from orders`).toHaveLength(0);
+    await placeOnlineOrder(sql, { ...input, expectedTotalCents: 3100 });
+    expect((await loadDay(sql, FRIDAY)).orders[0]).toMatchObject({ total: 3100, paid: true });
+  });
+
   it("requires a new choice before payment when the chosen block is full", async () => {
     await openAt(sql, at(17, 0), { piesPerBlock: Array(7).fill({ max: 4, min: 3 }) });
     const big = { ...newPie("large"), quantity: 4 };
@@ -290,6 +298,12 @@ describe("ordering from a phone in the restaurant", () => {
     expect(placed.time).toBe(at(17, 10));
     const [order] = (await loadDay(sql, FRIDAY)).orders;
     expect(order).toMatchObject({ kind: "dineIn", table: "b2", paid: false, total: 1500 + 1200 + 300 });
+  });
+
+  it("checks a table’s price before sending the order to the kitchen", async () => {
+    await openAt(sql, at(17, 0), { dineInPhoneOrdering: true, dineInPayment: "reader" });
+    await expect(placeInPersonOrder(sql, table({ expectedTotalCents: 3100 }))).rejects.toThrow(/price changed/);
+    expect(await sql`select id from orders`).toHaveLength(0);
   });
 
   it("only takes an order that carries the key from that table's printed code", async () => {
