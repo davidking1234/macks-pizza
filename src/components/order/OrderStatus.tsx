@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { site } from "@/data/site";
 import { api, ApiProblem, problemMessage } from "@/lib/api";
 import type { CustomerOrder } from "@/lib/customer-api";
@@ -26,8 +26,10 @@ import { Button, Eyebrow, linkClass, LinkButton, Loading, Money, Notice, OrderPa
 
 const REFRESH_MS = 20_000;
 
-function Steps({ step }: { step: number }) {
-  const names = ["Order received", "In the oven", "Ready"];
+function Steps({ step, order }: { step: number; order: CustomerOrder }) {
+  const mixed = order.items.some(line => line.item.type !== "pie");
+  const names = ["Order received", order.progress.pies ? "In the oven" : "Preparing",
+    order.status === "done" ? "Handed over" : mixed ? "Handoff" : "Ready"];
   return (
     <ol className="mt-3 grid grid-cols-3 gap-2 text-center text-base leading-tight">
       {names.map((name, index) => (
@@ -65,6 +67,13 @@ function OrderReceipt({ code, token: key }: { code: string; token: string }) {
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelProblem, setCancelProblem] = useState("");
+
+  // A private #k fragment isn't an anchor. Open at the receipt, never at
+  // checkout's old scroll offset. Later progress polls leave reading position alone.
+  const loaded = !!order;
+  useLayoutEffect(() => {
+    if (loaded) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [loaded]);
 
   // Prevent a slower poll from overwriting a newer status or a cancellation.
   const request = useRef(0);
@@ -194,7 +203,7 @@ function OrderReceipt({ code, token: key }: { code: string; token: string }) {
       {!cancelled && (
         <Panel className="mt-5">
           <PanelTitle>Order progress</PanelTitle>
-          <Steps step={progress.step} />
+          <Steps step={progress.step} order={order} />
           <p className="mt-3" role="status">
             {progress.line}
           </p>

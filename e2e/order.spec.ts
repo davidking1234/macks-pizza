@@ -487,7 +487,7 @@ test.describe("small phone checkout", () => {
     await fits();
     await page.getByRole("button", { name: /Place order and pay/ }).tap();
     await placed(page);
-    await expect(page.getByText("Your pickup number")).toBeVisible();
+    await expect(page.getByText("Your pickup number")).toBeInViewport();
     await expect(page.getByText(/Ready at/)).toBeVisible();
     await fits();
   });
