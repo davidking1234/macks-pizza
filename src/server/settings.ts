@@ -73,5 +73,5 @@ export async function updateSettingsAs(sql: Db, role: SettingsRole, actor: strin
       values (${actor}, 'changed settings', ${tx.json({ changed: Object.keys(checked) } as never)})`;
     return next;
   };
-  return "begin" in sql ? sql.begin(save) : save(sql);
+  return "begin" in sql ? (sql as Sql).begin(tx => save(tx)) : save(sql);
 }

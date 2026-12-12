@@ -8,7 +8,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { newPie } from "@/lib/order";
 import { registerCustomer } from "./auth";
 import type { Sql } from "./db";
-import * as emails from "./emails";
 import {
   cancelByCustomer,
   cancelByStaff,
@@ -246,14 +245,29 @@ describe("when the card company's answer is lost", () => {
     expect(square.payments).toHaveLength(1);
   });
 
+  it("keeps a paid ticket even if the email queue rejects its insert", async () => {
+    const square = pretendSquare();
+    const input = online({ sourceId: "cnon:first" });
+    await sql`alter table emails add constraint fail_email check (false)`;
+    try {
+      const result = await placeOnlineOrder(sql, input);
+      expect((await placeOnlineOrder(sql, input)).code).toEqual(result.code);
+      expect(await orders()).toMatchObject([{ status: "open", paid: true }]);
+      expect(square.payments).toHaveLength(1);
+      expect(await sql`select 1 from activity where action = 'could not queue order email'`).toHaveLength(1);
+    } finally {
+      await sql`alter table emails drop constraint fail_email`;
+    }
+  });
+
   it("recovers the original payment if the confirmation transaction fails after the charge", async () => {
     const square = pretendSquare();
     const input = online({ sourceId: "cnon:first" });
-    const failure = vi.spyOn(emails, "saveEmail").mockRejectedValueOnce(new Error("transaction interrupted"));
+    await sql`alter table activity add constraint fail_confirmation check (action <> 'placed an online order')`;
     try {
-      await expect(placeOnlineOrder(sql, input)).rejects.toThrow("transaction interrupted");
+      await expect(placeOnlineOrder(sql, input)).rejects.toThrow(/fail_confirmation/);
     } finally {
-      failure.mockRestore();
+      await sql`alter table activity drop constraint fail_confirmation`;
     }
     expect((await orders())[0].status).toBe("pending");
     await placeOnlineOrder(sql, { ...input, sourceId: "cnon:fresh" });

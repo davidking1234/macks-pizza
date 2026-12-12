@@ -48,6 +48,7 @@ export interface BoardOrder {
   note?: string;
   /** What staff typed, when the order was typed in shorthand. */
   rawText?: string;
+  changedAfterStart?: boolean;
   items: BoardItem[];
   /** Seconds since 1970, to spot orders that have just arrived. */
   createdAt: number;
@@ -127,4 +128,10 @@ export function boardCounts(day: BoardDay): { waiting: number; inOven: number; o
     }
   }
   return counts;
+}
+
+/** A paid receipt is fixed. Later edits may require a separate register adjustment. */
+export function cardDifference(order: BoardOrder): number {
+  if (!order.paid || order.paymentMethod === "register") return 0;
+  return order.items.reduce((sum, line) => sum + line.price, 0) + order.tip - order.total;
 }

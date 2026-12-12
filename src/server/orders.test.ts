@@ -244,6 +244,9 @@ describe("orders typed by staff", () => {
     await setItemStage(sql, order.items[1].id, "in", employee);
     const edited = await editStaffOrder(sql, order.id, { text: "P mush / P pep 640 Smith", actor: employee });
     expect(edited.time).toBe(at(18, 40));
+    expect(edited.changedAfterStart).toBe(true);
+    await setOrderDone(sql, order.id, true, employee);
+    await expect(editStaffOrder(sql, order.id, { text: "P 640 Smith", actor: employee })).rejects.toThrow(/Bring this order back/);
     expect(edited.items.map((item) => [item.text, item.stage])).toEqual([
       ["P mush", "waiting"],
       ["P pep", "in"],

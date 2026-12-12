@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, problemMessage } from "@/lib/api";
-import { blockOf, boardBlocks, boardCounts, orderFinished, type BoardDay, type BoardItem, type BoardOrder } from "@/lib/board";
+import { cardDifference, blockOf, boardBlocks, boardCounts, orderFinished, type BoardDay, type BoardItem, type BoardOrder } from "@/lib/board";
 import { pieCount, type PieStage } from "@/lib/order";
 import { formatTime, pickupNumber } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
@@ -400,7 +400,7 @@ export default function Board() {
         <p>{counts.waiting} waiting · {counts.inOven} in oven · Verify names, payments and sides at handoff. Record new calls separately.</p>
         {day.orders.filter(order => order.status === "open").map(order => (
           <article key={order.id}>
-            <b>{formatClock(order.time)} · {order.table ?? order.name} {order.table && order.name} · {order.paid ? "PAID" : formatMoney(order.total)} · □ Handed over</b>
+            <b>{formatClock(order.time)} · {order.table ?? order.name} {order.table && order.name} · {cardDifference(order) ? "CHECK BALANCE" : order.paid ? "PAID" : formatMoney(order.total)} · □ Handed over</b>
             {order.items.map(line => <div key={line.id}>{line.text} {line.pies > 0 ? ` · ${line.stage === "waiting" ? "□" : "✓"} IN   ${line.stage === "out" ? "✓" : "□"} OUT` : "□ Packed"}</div>)}
           </article>
         ))}
@@ -480,7 +480,8 @@ function OrderCard({
           </span>
         )}
         {order.source === "online" && <span className="chip ol">OL</span>}
-        {order.paid ? <span className="chip paid">PAID</span> : <span className="chip due">{formatMoney(order.total)}</span>}
+        {order.status === "open" && order.changedAfterStart && <span className="chip check">CHANGED AFTER IN</span>}
+        {cardDifference(order) ? <span className="chip check">CHECK BALANCE</span> : order.paid ? <span className="chip paid">PAID</span> : <span className="chip due">{formatMoney(order.total)}</span>}
         {order.toGo && order.kind !== "pickup" && <span className="chip togo">TO GO</span>}
         {order.priceUnsure && <span className="chip check">CHECK PRICE</span>}
         {finished && order.status !== "done" && <span className="chip togo">PIES OUT</span>}

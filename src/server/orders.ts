@@ -63,6 +63,7 @@ interface OrderRow {
   amount_typed_cents: number | null;
   price_unsure: boolean;
   raw_text: string | null;
+  changed_after_start: boolean;
   note: string | null;
   customer_id: string | null;
   square_payment_id: string | null;
@@ -118,6 +119,7 @@ function boardOrder(row: OrderRow, items: ItemRow[]): BoardOrder {
     priceUnsure: row.price_unsure,
     note: row.note ?? undefined,
     rawText: row.raw_text ?? undefined,
+    changedAfterStart: row.changed_after_start,
     items: items.map(boardItem),
     createdAt: Math.floor(row.created_at.getTime() / 1000),
   };
@@ -127,7 +129,7 @@ const orderColumns = (sql: Db) => sql`
   o.id, o.code, o.service_date::text as service_date, o.kind, o.source, o.time_min, o.name, o.phone, o.email,
   o.table_code, o.to_go, o.status, o.paid, o.payment_method, o.subtotal_cents, o.tip_cents, o.total_cents,
   o.amount_typed_cents, o.price_unsure, o.raw_text, o.note, o.customer_id, o.square_payment_id, o.refunded_cents,
-  o.manage_token_hash, o.created_at`;
+  o.manage_token_hash, o.created_at, o.changed_after_start`;
 
 async function itemsFor(sql: Db, orderIds: string[]): Promise<Map<string, ItemRow[]>> {
   const map = new Map<string, ItemRow[]>();
@@ -224,12 +226,28 @@ export function boardLines(items: OrderItem[]): NewItem[] {
   return lines;
 }
 
-async function insertItems(sql: Db, orderId: string, lines: NewItem[]): Promise<void> {
-  let position = 0;
-  for (const line of lines) {
-    await sql`
-      insert into order_items (order_id, position, item, text, pies, price_cents, unsure)
-      values (${orderId}, ${position++}, ${sql.json(line.item as never)}, ${line.text}, ${line.pies}, ${line.price}, ${line.unsure})`;
+/** Keep the service-day lock short, even on a large order. Match each old stamp once. */
+async function insertItems(sql: Db, orderId: string, lines: NewItem[], previous: ItemRow[] = []): Promise<void> {
+  const unused = [...previous];
+  const rows = lines.map((line, position) => {
+    const index = unused.findIndex(old => old.text === line.text);
+    const old = index < 0 ? undefined : unused.splice(index, 1)[0];
+    return { ...line, position, stage: old?.stage ?? "waiting", in_at: old?.in_at, out_at: old?.out_at };
+  });
+  await sql`
+    insert into order_items (order_id, position, item, text, pies, price_cents, unsure, stage, in_at, out_at)
+    select ${orderId}, position, item, text, pies, price, unsure, stage, in_at, out_at
+    from jsonb_to_recordset(${sql.json(rows as never)}::jsonb)
+      as line(position int, item jsonb, text text, pies int, price int, unsure boolean, stage text, in_at timestamptz, out_at timestamptz)`;
+}
+
+/** A failed queue insert must not roll back a completed charge or refund. */
+async function queueOrderEmail(tx: Tx, email: Parameters<typeof saveEmail>[1]) {
+  try {
+    await tx.savepoint(inner => saveEmail(inner, email));
+  } catch {
+    await logActivity(tx, "system", "could not queue order email", email.orderId);
+    console.error("Could not queue order email", email.orderId);
   }
 }
 
@@ -686,7 +704,7 @@ export async function placeOnlineOrder(sql: Sql, input: OnlineOrderInput): Promi
         manageUrl: `${input.origin}/order/${held.code}#k=${token}`,
       };
       const message = confirmationEmail(mail, settings.cancelCutoffMinutes);
-      await saveEmail(tx, { to: email, ...message, orderId: held.id });
+      await queueOrderEmail(tx, { to: email, ...message, orderId: held.id });
       await logActivity(tx, `customer ${name}`, "placed an online order", held.id);
     },
   );
@@ -814,7 +832,7 @@ export async function placeInPersonOrder(sql: Sql, input: InPersonOrderInput): P
           { id, code, date: current.date, time, name, email, items, subtotal, tip, total: subtotal + tip, kind, table, manageUrl: `${input.origin}/order/${code}#k=${token}` },
           settings.cancelCutoffMinutes,
         );
-        await saveEmail(tx, { to: email, ...message, orderId: id });
+        await queueOrderEmail(tx, { to: email, ...message, orderId: id });
       }
       await logActivity(tx, `customer ${name}`, who, id);
     },
@@ -1009,7 +1027,7 @@ async function applyRefund(sql: Sql, seen: OrderRow, request: RefundRequest): Pr
       }
       if (row.email && row.source === "online" && row.note !== "practice") {
         const message = cancelledEmail(emailOrder(row, order), amountCents, Boolean(row.paid && row.square_payment_id));
-        await saveEmail(tx, { to: row.email, ...message, orderId: row.id });
+        await queueOrderEmail(tx, { to: row.email, ...message, orderId: row.id });
       }
       await logActivity(tx, request.actor, customer ? "canceled online" : "canceled an order", row.id, { refunded: amountCents });
     });
@@ -1182,6 +1200,7 @@ async function lockTicket(tx: Tx, id: string, expected?: string) {
 export async function editStaffOrder(sql: Sql, id: string, input: StaffInput): Promise<BoardOrder> {
   await sql.begin(async (tx: Tx) => {
     const found = await lockTicket(tx, id, input.revision);
+    if (found.order.status === "done") throw bad("Bring this order back before changing it.");
     const fields = readStaffOrder(input.text, found.order.kind === "walkIn" && !parseOrder(input.text).time ? "walkIn" : "auto", found.order);
     fields.time = await checkStaffTime(tx, found.row.service_date, found.current, found.settings, input,
       fields.kind, fields.lines.reduce((n, line) => n + line.pies, 0), fields.time, found.order);
@@ -1189,21 +1208,14 @@ export async function editStaffOrder(sql: Sql, id: string, input: StaffInput): P
     // Keep the IN and OUT stamps of lines that did not change.
     const old = await tx<ItemRow[]>`select * from order_items where order_id = ${id} order by position`;
     await tx`delete from order_items where order_id = ${id}`;
-    await insertItems(tx, id, fields.lines);
-    const unused = [...old];
-    const fresh = await tx<{ id: string; text: string }[]>`select id, text from order_items where order_id = ${id} order by position`;
-    for (const line of fresh) {
-      const index = unused.findIndex((entry) => entry.text === line.text);
-      if (index < 0) continue;
-      const [match] = unused.splice(index, 1);
-      await tx`update order_items set stage = ${match.stage}, in_at = ${match.in_at}, out_at = ${match.out_at} where id = ${line.id}`;
-    }
+    await insertItems(tx, id, fields.lines, old);
+    const started = old.some(line => line.stage !== "waiting");
     if (found.row.source === "online") {
       // An online order keeps its customer and kind. One already paid by card
       // keeps what was paid; one still to be paid at the register owes the new total.
       await tx`
         update orders
-        set time_min = ${fields.time}, raw_text = ${fields.rawText},
+        set changed_after_start = changed_after_start or ${started}, time_min = ${fields.time}, raw_text = ${fields.rawText},
             subtotal_cents = ${paidByCard ? found.row.subtotal_cents : fields.subtotal},
             total_cents = ${paidByCard ? found.row.total_cents : fields.subtotal + found.row.tip_cents},
             price_unsure = ${paidByCard ? found.row.price_unsure : fields.unsure}, updated_at = now()
@@ -1211,7 +1223,7 @@ export async function editStaffOrder(sql: Sql, id: string, input: StaffInput): P
     } else {
       await tx`
         update orders
-        set kind = ${fields.kind}, time_min = ${fields.time}, name = ${fields.name}, phone = ${fields.phone}, table_code = ${fields.table},
+        set changed_after_start = changed_after_start or ${started}, kind = ${fields.kind}, time_min = ${fields.time}, name = ${fields.name}, phone = ${fields.phone}, table_code = ${fields.table},
             to_go = ${fields.toGo}, subtotal_cents = ${fields.subtotal},
             total_cents = ${paidByCard ? found.row.total_cents : fields.total}, amount_typed_cents = ${fields.amountTyped},
             price_unsure = ${fields.unsure}, raw_text = ${fields.rawText},
@@ -1219,7 +1231,7 @@ export async function editStaffOrder(sql: Sql, id: string, input: StaffInput): P
             payment_method = ${found.row.payment_method ?? (fields.paid ? "register" : null)}, updated_at = now()
         where id = ${id}`;
     }
-    await logActivity(tx, input.actor.name, "changed an order", id, { before: found.order.time, after: fields.time, override: !!input.override, started: old.some(line => line.stage !== "waiting") });
+    await logActivity(tx, input.actor.name, "changed an order", id, { before: found.order.time, after: fields.time, override: !!input.override, started });
   });
   return (await findOrder(sql, id)).order;
 }
@@ -1268,12 +1280,13 @@ export async function moveOrder(sql: Sql, id: string, time: number, actor: Actor
   await sql.begin(async tx => {
     const found = await lockTicket(tx, id, expected);
     const { order } = found;
+    if (order.status === "done") throw bad("Bring this order back before changing it.");
     if (order.kind !== "pickup") throw bad("Only pickups have a pickup number.");
     await checkStaffTime(tx, found.row.service_date, found.current, found.settings, { actor, override, text: "" },
       order.kind, pieCount(order.items.map(item => item.item)), time, order);
     const raw = order.rawText ? replacePickupTime(order.rawText, time) : null;
     if (raw && parseOrder(raw).time !== time) throw bad("Please edit the time in the order instead.");
-    await tx`update orders set time_min = ${time}, raw_text = ${raw}, updated_at = now() where id = ${id}`;
+    await tx`update orders set changed_after_start = changed_after_start or ${order.items.some(i => i.stage !== "waiting")}, time_min = ${time}, raw_text = ${raw}, updated_at = now() where id = ${id}`;
     await logActivity(tx, actor.name, `moved an order to ${formatTime(time)}`, id, { override });
   });
 }

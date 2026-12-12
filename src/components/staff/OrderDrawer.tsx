@@ -4,7 +4,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiProblem, api, problemMessage } from "@/lib/api";
-import type { BoardOrder } from "@/lib/board";
+import { cardDifference, type BoardOrder } from "@/lib/board";
 import { formatTime } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
 import { formatDay } from "@/lib/time";
@@ -102,6 +102,10 @@ export default function OrderDrawer({
                 {order.name} {order.phone && <a href={`tel:${order.phone.replace(/\D/g, "")}`}>{order.phone}</a>} {order.email}
               </p>
             )}
+            {!cancelled && cardDifference(order) !== 0 && <p className="notice bad">
+              The items now cost {formatMoney(Math.abs(cardDifference(order)))} {cardDifference(order) > 0 ? "more" : "less"} than the original purchase.
+              Check refunds and register payments before settling the difference.
+            </p>}
             <ul className="lines">
               {order.items.map((item) => (
                 <li key={item.id}>
