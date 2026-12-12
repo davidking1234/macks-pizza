@@ -378,12 +378,46 @@ async function readyToPay(page: Page, name: string) {
   await page.getByRole("button", { name: /^Traditional Pie/ }).click();
   await page.getByRole("button", { name: "Add to order" }).click();
   await toCheckout(page).click();
+  await fillCheckout(page, name);
+}
+
+async function fillCheckout(page: Page, name: string) {
   await page.getByLabel("Time").selectOption("1150");
   await page.getByLabel("Name for the order").fill(name);
   await page.getByLabel("Phone", { exact: true }).fill("6095550101");
   await page.getByLabel("Email").fill("guest@example.com");
   await page.getByRole("button", { name: "Fill in the test card" }).click();
 }
+
+test("two tabs sharing a cart cannot submit a second order while the first payment is pending", async ({ page, context }) => {
+  await readyToPay(page, "Two Tabs");
+  const other = await context.newPage();
+  await other.goto("/order?view=checkout");
+  await fillCheckout(other, "Two Tabs");
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/order", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  let requests = 0;
+  context.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/order")) requests++;
+  });
+  try {
+    const submitted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/order"));
+    await page.getByRole("button", { name: /Place order and pay/ }).click();
+    await submitted;
+    await other.getByRole("button", { name: /Place order and pay/ }).click();
+    await expect(other.getByText(/being placed in another tab/)).toBeVisible();
+    expect(requests).toBe(1);
+  } finally {
+    release();
+  }
+  await placed(page);
+  await expect(other.getByText("Your order is empty.")).toBeVisible();
+  expect((await boardOrder("Two Tabs"))?.paid).toBe(true);
+});
 
 test("a closed window cannot silently move the customer into another block", async ({ page }) => {
   await readyToPay(page, "Window Test");
