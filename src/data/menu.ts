@@ -142,14 +142,14 @@ export const salads: SimpleItem[] = [
     id: "caesar",
     name: "Mack's Caesar Salad",
     description:
-      "Romaine lettuce, parmesan, croutons and Mack's own home made Caesar vinaigrette, made with pure EVOO, red wine vinegar, lemon, garlic and spices",
+      "Romaine lettuce, parmesan, croutons and Mack's own homemade Caesar vinaigrette, made with extra virgin olive oil, red wine vinegar, lemon, garlic and spices",
     price: 1000,
   },
-  { id: "dressing-bottle", name: "Bottle of Dressing", description: "Mack's own home made Caesar vinaigrette", price: 800 },
+  { id: "dressing-bottle", name: "Bottle of Dressing", description: "Mack's own homemade Caesar vinaigrette", price: 800 },
 ];
 
 export const drinks: SimpleItem[] = [
-  { id: "two-liter", name: "Two Liter Soda", description: "Coke, Diet Coke or Sprite. Take out only", price: 800 },
+  { id: "two-liter", name: "Two Liter Soda", description: "Coke, Diet Coke or Sprite. Takeout only", price: 800 },
   { id: "water", name: "Bottle of Water", price: 300 },
   { id: "juice", name: "Bottle of Juice", price: 300 },
   { id: "birch-beer", name: "Can of Birch Beer", price: 300 },

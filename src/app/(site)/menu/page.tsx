@@ -16,7 +16,7 @@ export default function MenuPage() {
           sizes="100vw"
           className="object-cover opacity-50"
         />
-        <h1 className="relative text-5xl font-bold sm:text-6xl">Mack&rsquo;s Menu</h1>
+        <h1 className="relative px-4 text-center text-4xl font-bold sm:text-6xl">Mack&rsquo;s Menu</h1>
       </section>
       <MenuBoard />
     </>

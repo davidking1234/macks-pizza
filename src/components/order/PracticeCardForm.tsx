@@ -53,7 +53,7 @@ export default function PracticeCardForm({ ref }: { ref: Ref<CardHandle> }) {
           onChange={(number) => setCard({ ...card, number: spaceCardNumber(number) })}
         />
         <Field
-          className="col-span-2"
+          className="col-span-6 sm:col-span-2"
           label="Expiration date"
           inputMode="numeric"
           autoComplete="off"
@@ -62,7 +62,7 @@ export default function PracticeCardForm({ ref }: { ref: Ref<CardHandle> }) {
           onChange={(expiry) => setCard({ ...card, expiry: tidyExpiry(expiry) })}
         />
         <Field
-          className="col-span-2"
+          className="col-span-3 sm:col-span-2"
           label="CVC"
           inputMode="numeric"
           autoComplete="off"
@@ -72,7 +72,7 @@ export default function PracticeCardForm({ ref }: { ref: Ref<CardHandle> }) {
           onChange={(cvc) => setCard({ ...card, cvc: cvc.replace(/\D/g, "") })}
         />
         <Field
-          className="col-span-2"
+          className="col-span-3 sm:col-span-2"
           label="ZIP"
           inputMode="numeric"
           autoComplete="off"

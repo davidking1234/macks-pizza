@@ -72,6 +72,29 @@ function halfStyle(value: unknown, soldOut: Set<string>): HalfStyle | undefined 
   return style.specialty || style.base ? style : undefined;
 }
 
+/**
+ * Selling out of a topping also affects a special that normally comes with it.
+ * Only an explicit exclusion can take it off. Extras still count on their own.
+ */
+export function soldOutIngredient(pie: PieItem, soldOut: Set<string>): string | undefined {
+  if (!soldOut.size) return;
+  for (const topping of pie.toppings) if (soldOut.has(topping.name)) return topping.name;
+  const styles = pie.left || pie.right ? [pie.left, pie.right] : [pie];
+  for (const style of styles) {
+    const special = specialtyPies.find((entry) => entry.id === style?.specialty);
+    if (special) {
+      const missing = special.toppings.find((name) => soldOut.has(name) && !pie.without.includes(name));
+      if (missing) return missing;
+    } else if ((style?.base ?? pie.base) === "white") {
+      if (soldOut.has("Garlic") && pie.garlic !== false) return "Garlic";
+      if (soldOut.has("Ricotta Cheese") && !pie.options.includes("No ricotta")) return "Ricotta Cheese";
+      if (soldOut.has("Extra Cheese")) return "Extra Cheese";
+    }
+  }
+  if (pie.options.includes("Extra ricotta") && soldOut.has("Ricotta Cheese")) return "Ricotta Cheese";
+  if (pie.options.includes("Extra garlic") && soldOut.has("Garlic")) return "Garlic";
+}
+
 function cleanPie(input: Record<string, unknown>, soldOut: Set<string>): PieItem {
   const size = input.size as SizeId;
   const sizeInfo = sizes.find((entry) => entry.id === size);
@@ -91,6 +114,10 @@ function cleanPie(input: Record<string, unknown>, soldOut: Set<string>): PieItem
     if (pie.id !== "crest") base = pie.base;
   }
 
+  // A white base makes some whole toppings free. Derive it from both halves,
+  // just as the builder does, even if the submitted whole-pie base says white.
+  if (left || right) base = (left?.base ?? base) === "white" && (right?.base ?? base) === "white" ? "white" : "red";
+
   const seen = new Set<string>();
   const pieToppings: PieTopping[] = [];
   if (input.toppings !== undefined && !Array.isArray(input.toppings)) throw new OrderProblem("Part of the order could not be read.");
@@ -100,7 +127,6 @@ function cleanPie(input: Record<string, unknown>, soldOut: Set<string>): PieItem
     const portion = topping.portion as Portion;
     if (!toppings.includes(name)) throw new OrderProblem("One of the toppings is not on the menu.");
     if (portion !== "whole" && portion !== "left" && portion !== "right") throw new OrderProblem("Part of the order could not be read.");
-    if (soldOut.has(name)) throw new OrderProblem(`Sorry, ${name} is sold out today.`);
     if (seen.has(name)) throw new OrderProblem(`${name} is on a pie twice. Please choose whole, left or right.`);
     seen.add(name);
     pieToppings.push({ name, portion });
@@ -138,6 +164,8 @@ function cleanPie(input: Record<string, unknown>, soldOut: Set<string>): PieItem
   if (right) pie.right = right;
   if (input.garlic === false) pie.garlic = false;
   if (input.seasoning === false) pie.seasoning = false;
+  const unavailable = soldOutIngredient(pie, soldOut);
+  if (unavailable) throw new OrderProblem(`Sold out today – ${unavailable}. Please change this pie or remove it.`);
   return pie;
 }
 

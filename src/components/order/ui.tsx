@@ -100,7 +100,7 @@ export function Money({ cents, className = "" }: { cents: number; className?: st
 }
 
 /** Typed text uses the heading type, like the prices, so numbers look the same everywhere. */
-const inputClass = `block min-h-12 w-full rounded-md border border-charcoal/40 bg-white px-3 py-2 font-heading text-base text-charcoal placeholder:text-charcoal/40 ${focusRing}`;
+const inputClass = `block min-h-12 min-w-0 w-full max-w-full rounded-md border border-charcoal/40 bg-white px-3 py-2 font-heading text-base text-charcoal placeholder:text-charcoal/40 ${focusRing}`;
 
 interface FieldProps extends Omit<ComponentProps<"input">, "onChange"> {
   label: string;
@@ -114,7 +114,7 @@ export function Field({ label, hint, problem, onChange, className = "", ...props
   const id = useId();
   const describedBy = [hint ? `${id}-hint` : "", problem ? `${id}-problem` : ""].filter(Boolean).join(" ") || undefined;
   return (
-    <div className={className}>
+    <div className={`min-w-0 ${className ?? ""}`}>
       <label htmlFor={id} className="block text-base font-bold">
         {label}
       </label>
@@ -150,7 +150,7 @@ interface SelectProps extends Omit<ComponentProps<"select">, "onChange"> {
 export function SelectField({ label, hint, onChange, className = "", children, ...props }: SelectProps) {
   const id = useId();
   return (
-    <div className={className}>
+    <div className={`min-w-0 ${className ?? ""}`}>
       <label htmlFor={id} className="block text-base font-bold">
         {label}
       </label>
@@ -186,7 +186,7 @@ interface ChoiceProps {
 export function Choice({ type, name, checked, onChange, disabled, children, className = "" }: ChoiceProps) {
   return (
     <label
-      className={`relative flex min-h-12 items-center rounded-md border px-3 py-2 leading-tight ${
+      className={`relative flex min-h-12 min-w-0 items-center rounded-md border px-3 py-2 leading-tight ${
         checked ? "border-navy bg-navy text-white" : "border-navy/30 bg-white text-charcoal"
       } ${disabled ? "cursor-not-allowed opacity-50" : checked ? "cursor-pointer" : "cursor-pointer hover:bg-sand"} ${innerFocusRing} ${className}`}
     >

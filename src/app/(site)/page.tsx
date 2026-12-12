@@ -23,7 +23,7 @@ export default async function Home() {
               {season.banner}
             </p>
           )}
-          <h1 className="mt-3 text-4xl font-bold sm:text-6xl">{site.name}</h1>
+          <h1 className="mt-3 text-3xl font-bold sm:text-6xl">{site.name}</h1>
           <p className="mt-5 text-xl">{site.tagline}</p>
           <div className="mt-8 flex flex-wrap justify-center gap-4">
             {onlineOrdering && (
@@ -96,7 +96,7 @@ export default async function Home() {
               ) : (
                 <dl className="mt-2">
                   {hours.map((line) => (
-                    <div key={line.days} className="flex justify-between gap-4">
+                    <div key={line.days} className="flex flex-wrap justify-between gap-x-4 gap-y-1">
                       <dt className="font-bold">{line.days}</dt>
                       <dd>{line.hours}</dd>
                     </div>
@@ -125,7 +125,7 @@ export default async function Home() {
             From Nottingham Way to Wildwood Avenue, Tony Mack moved a product
             from quiet success in Trenton to an overnight sensation on the
             Jersey Shore. In 1956, he provided an opportunity to his cousin,
-            Frank Manco to join him in Ocean City and Mack-Manco Pizza was born.
+            Frank Manco, to join him in Ocean City and Mack-Manco Pizza was born.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Image
@@ -147,7 +147,7 @@ export default async function Home() {
             Six grandchildren followed Tony into the business. The pictures
             displayed here depict just how those grandchildren learned to spin
             pizza at the same time they started to walk, entered the Wildwood
-            Baby Parades in pizza themed floats, poured birch beers from the
+            Baby Parades in pizza-themed floats, poured birch beers from the
             barrel off the front counter and stood by their &ldquo;Uncle Joe
             Mack&rdquo; as he taught them how to work the peel boards.
           </p>
@@ -155,7 +155,7 @@ export default async function Home() {
             No wonder all six of them still love the business and love the
             product. Most put themselves through college working in Wildwood.
             For Bob Moloney, Tony&rsquo;s second oldest grandson, the passion
-            drove him to open another store in Stone Harbor New Jersey in 1987.
+            drove him to open another store in Stone Harbor, New Jersey, in 1987.
             After graduating from Trenton State College with his Master&rsquo;s
             Degree in Education, he moved his career to Cape May Court House and
             in honor of the man who started it all, Bob named the new store
@@ -170,7 +170,7 @@ export default async function Home() {
             This Mack&rsquo;s Pizza of Stone Harbor has developed specialty
             pizzas named after Wildwood Boardwalk landmarks and memories. From
             the &ldquo;Tram Car&rdquo; (a meat lover&rsquo;s pizza) named for
-            that annoying but ever present tram screaming &ldquo;watch the tram
+            that annoying but ever-present tram screaming &ldquo;watch the tram
             car please&rdquo; as the Mack kids tossed and sold that pizza over
             the front counter&hellip;to the &ldquo;Golden Nugget&rdquo; (white
             pizza with fresh tomatoes, mushrooms and extra cheese) named for the
@@ -180,8 +180,8 @@ export default async function Home() {
             extra cheese) named for the classic town itself.
           </p>
           <p>
-            Now, in 2024, Tony Mack&rsquo;s great grandchildren are following in
-            their parents footsteps as they work their way through college
+            In 2024, Tony Mack&rsquo;s great-grandchildren followed in
+            their parents&rsquo; footsteps as they worked their way through college
             tossing the original Mack&rsquo;s famous pizza! Come and visit Mike,
             Laura, Nicole, Kevin, Stephen, Sarah and David as they continue
             their Mack&rsquo;s Pizza legacy.
