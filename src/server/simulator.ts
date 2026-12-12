@@ -11,14 +11,14 @@
 
 import { randomUUID } from "node:crypto";
 import { pieCount, type OrderItem } from "@/lib/order";
-import { assignPickupTime, type BoardEntry, type OrderKind } from "@/lib/pickup-times";
+import { assignPickupTime, inPersonTime, type BoardEntry, type OrderKind } from "@/lib/pickup-times";
 import { hoursOn, pickupWindow, timingFor, type Settings } from "@/lib/settings";
 import { parseOrder } from "@/lib/shorthand";
 import { RESTAURANT_TIME_ZONE } from "@/lib/time";
 import { now as clockNow, setPretendTime } from "./clock";
 import type { Db, Sql, Tx } from "./db";
 import { confirmationEmail, saveEmail } from "./emails";
-import { boardLines, closedBlocksOn, logActivity, TABLES } from "./orders";
+import { boardLines, closedBlocksOn, lockService, logActivity, TABLES } from "./orders";
 import { hashToken, newCode } from "./passwords";
 import { getSettings, updateSettings } from "./settings";
 
@@ -113,7 +113,7 @@ function arrivals(
   const orders: Generated[] = [];
 
   for (let minute = Math.max(from, hours.open - 20); minute < to; minute++) {
-    if (minute >= hours.close - 10) break;
+    if (minute >= hours.close) break;
     let expected = busyRate(minute) * scenarioRate[state.scenario];
     while (expected > 0) {
       if (next() < Math.min(expected, 1)) {
@@ -131,7 +131,8 @@ function arrivals(
           const isOnline = next() < 0.4 || beforeOpen;
           const wanted = Math.max(minute + 15 + Math.floor(next() * (isOnline ? 75 : 40)), window.firstBlock);
           const block = Math.min(Math.floor(wanted / 5) * 5, window.lastBlock);
-          const assigned = assignPickupTime(block, { now: minute, pies, entries, settings: timing, closedBlocks, lastBlock: window.lastBlock });
+          const assigned = isOnline && !settings.onlineOrdering ? null : assignPickupTime(block, { now: minute, pies, entries, settings: timing,
+            closedBlocks: isOnline ? closedBlocks : [], ...window, lastMinute: hours.close - 1 });
           if (assigned) {
             const last = pick(LAST_NAMES);
             entries.push({ time: assigned.time, pies, kind: "pickup" });
@@ -151,18 +152,20 @@ function arrivals(
               placed: minute,
             });
           }
+        } else if (inPersonTime(minute, timing) >= hours.close) {
+          // No longer enough time for an in-person order.
         } else if (type < 0.9) {
           // A table. Tables stay busy for about forty minutes.
           const free = TABLES.filter((table) => (busyTables.get(table) ?? -1) <= minute);
           if (free.length > 0) {
             const table = pick(free);
             busyTables.set(table, minute + 40);
-            const time = minute + settings.inPersonLeadMinutes;
+            const time = inPersonTime(minute, timing);
             entries.push({ time, pies, kind: "dineIn" });
             orders.push({ id: randomUUID(), kind: "dineIn", source: "staff", time, name: null, phone: null, table, toGo: false, paid: false, method: null, items, rawText: null, placed: minute });
           }
         } else {
-          const time = minute + settings.inPersonLeadMinutes;
+          const time = inPersonTime(minute, timing);
           entries.push({ time, pies, kind: "walkIn" });
           orders.push({ id: randomUUID(), kind: "walkIn", source: "staff", time, name: null, phone: null, table: "counter", toGo: true, paid: true, method: "register", items, rawText: null, placed: minute });
         }
@@ -248,7 +251,7 @@ async function runKitchen(sql: Db, date: string, minute: number, instant: Date):
       and i.in_at + make_interval(mins => ${bake}) <= ${instant}`;
   await sql`
     update orders o
-    set status = 'done', done_at = now(), paid = true, payment_method = coalesce(o.payment_method, 'register')
+    set status = 'done', done_at = ${instant}, paid = true, payment_method = coalesce(o.payment_method, 'register')
     where o.service_date = ${date} and o.status = 'open'
       and o.time_min + 2 + abs(hashtext(o.id::text)) % 6 <= ${minute}
       and not exists (select 1 from order_items i where i.order_id = o.id and i.pies > 0 and i.stage <> 'out')`;
@@ -268,6 +271,8 @@ async function boardSoFar(sql: Db, date: string): Promise<{ entries: BoardEntry[
 
 async function playOut(sql: Db, state: SimState, to: number, instant: Date, settings: Settings): Promise<void> {
   if (state.autoOrders && to > state.minute) {
+    await sql`insert into day_state (service_date) values (${state.date}) on conflict do nothing`;
+    await sql`select 1 from day_state where service_date = ${state.date} for update`;
     const { entries, busyTables } = await boardSoFar(sql, state.date);
     const orders = arrivals(state, state.minute, to, entries, busyTables, settings, await closedBlocksOn(sql, state.date));
     await insertGenerated(sql, state.date, orders);
@@ -289,6 +294,8 @@ export async function simulate(sql: Sql): Promise<void> {
     const [locked] = await tx<{ sim: SimState | null }[]>`select sim from practice_clock where enabled for update skip locked`;
     const state = locked?.sim;
     if (!state) return;
+    const current = await clockNow(tx);
+    if (!current.pretend) return;
     if (state.date !== current.date || state.minute > current.minutes) {
       // The clock was moved to another day or backwards: start from here.
       state.date = current.date;
@@ -349,10 +356,16 @@ export async function startPracticeNight(sql: Sql, input: StartInput): Promise<v
  * like on the board. Returns false when there is no room left today.
  */
 export async function sendPracticeOnlineOrder(sql: Sql, origin = "", name = "Dana Whitman"): Promise<boolean> {
-  const [clock] = await sql<{ enabled: boolean }[]>`select enabled from practice_clock`;
-  if (!clock?.enabled) return false;
-  const current = await clockNow(sql);
-  const settings = await getSettings(sql);
+  return sql.begin(async tx => {
+    const seen = await clockNow(tx);
+    if (!seen.practice) return false;
+    const { current, settings } = await lockService(tx, seen.date);
+    if (!current.practice || current.date !== seen.date || !settings.onlineOrdering) return false;
+    return insertPracticePickup(tx, origin, name, current, settings);
+  });
+}
+
+async function insertPracticePickup(sql: Tx, origin: string, name: string, current: Awaited<ReturnType<typeof clockNow>>, settings: Settings) {
   const window = pickupWindow(settings, current.date);
   if (!window) return false;
   const items = parseOrder("P pep\nP ½ mush on").items;
@@ -365,7 +378,7 @@ export async function sendPracticeOnlineOrder(sql: Sql, origin = "", name = "Dan
     entries,
     settings: timingFor(settings, current.date),
     closedBlocks: await closedBlocksOn(sql, current.date),
-    lastBlock: window.lastBlock,
+    ...window, lastMinute: hoursOn(settings, current.date)!.close - 1,
   });
   if (!assigned) return false;
   const id = randomUUID();
@@ -405,7 +418,7 @@ export async function sendPracticeOnlineOrder(sql: Sql, origin = "", name = "Dan
       tip: 0,
       total: row.total_cents,
       kind: "pickup",
-      manageUrl: `${origin}/order/${row.code}?k=${token}`,
+      manageUrl: `${origin}/order/${row.code}#k=${token}`,
     },
     settings.cancelCutoffMinutes,
   );

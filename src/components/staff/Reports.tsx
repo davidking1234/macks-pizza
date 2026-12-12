@@ -143,7 +143,7 @@ export default function Reports() {
                   </div>
                 </div>
                 <p className="help" style={{ margin: "10px 0 0" }}>
-                  Sales are the money taken, tips included, after refunds. Canceled orders are counted on their own and add no money.
+                  Sales include unpaid tickets and tips, less refunds. Check Square for money collected. Canceled orders are counted on their own and add no money.
                 </p>
               </div>
 

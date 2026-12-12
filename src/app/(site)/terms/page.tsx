@@ -21,7 +21,7 @@ export default function Terms() {
   return (
     <LegalPage
       title="Ordering terms"
-      updated="December 9, 2026"
+      updated="December 12, 2026"
       lead={<>How ordering from {site.name} through this website works, and what you and we agree to when you place an order.</>}
     >
       <LegalSection number={1} title="About these terms">
@@ -43,8 +43,8 @@ export default function Terms() {
             An online order can hold up to 10 pies. For a bigger order, please call {phone}.
           </li>
           <li>
-            Your order is placed when we show you a confirmation page with your pickup number. We also email the confirmation to the address
-            you give us.
+            Once we accept a pickup order, we show you the exact pickup time and number and send an email confirmation. If you lose
+            your connection during payment, check your order status or call us before ordering again.
           </li>
           <li>
             Now and then we have to turn down or cancel an order: for example if something has run out, the kitchen is full, we have to
@@ -55,8 +55,8 @@ export default function Terms() {
 
       <LegalSection number={3} title="Your pickup number">
         <p>
-          When you order for pickup you are given a time to the minute, such as 6:32. That time is your pickup number. Please give the number
-          and your name when you pick up. At busy times two orders may share a number. We make your pies to be ready at that time.
+          Choose a pickup window at checkout. If your confirmed time is 6:32 PM, your pickup number is 632. Please give the number
+          and your name when you pick up. At busy times two orders may share a number.
         </p>
       </LegalSection>
 

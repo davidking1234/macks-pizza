@@ -15,19 +15,24 @@ export class ApiProblem extends Error {
 }
 
 /** GET when there is no body, POST when there is. */
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(path: string, body?: unknown, headers?: Record<string, string>, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method: body === undefined ? "GET" : "POST",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
+      signal,
     });
   } catch {
     throw new ApiProblem(0, "No connection. Check the internet and try again.");
   }
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  // A cut-off response or an HTML error page is never an acknowledgment.
+  const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!data || typeof data !== "object") {
+    throw new ApiProblem(0, "We couldn’t read the response. Check your connection and try again.");
+  }
   if (!response.ok) {
     throw new ApiProblem(response.status, typeof data.error === "string" ? data.error : "Something went wrong. Please try again.", data);
   }

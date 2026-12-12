@@ -11,6 +11,7 @@ import { addLine, hasHalves, setLineQuantity, wholeStyle, type CartLine, type St
 import { sodaFlavours, type OrderingMode } from "@/lib/order-check";
 import { formatMoney } from "@/lib/pricing";
 import { site } from "@/data/site";
+import GlutenFreeNotice from "./GlutenFreeNotice";
 import { Button, Money, Notice, Stepper } from "./ui";
 
 interface Props {
@@ -40,7 +41,7 @@ function MenuSection({ title, children }: { title: ReactNode; children: ReactNod
 }
 
 /** "Large $28 · My Pie $15 · Gluten Free $12". A size and its price stay together when the line wraps. */
-function SizePrices({ price, className = "" }: { price: PriceBySize; className?: string }) {
+function SizePrices({ price, gone, className = "" }: { price: PriceBySize; gone: Set<string>; className?: string }) {
   return (
     <span className={`font-heading text-base tabular-nums text-navy ${className}`}>
       {sizes.map((size, index) => (
@@ -48,7 +49,7 @@ function SizePrices({ price, className = "" }: { price: PriceBySize; className?:
           {/* The heading face draws its dot tight against the words, so it is given a little room. */}
           {index > 0 && <span className="mx-1"> · </span>}
           <span className="whitespace-nowrap">
-            {size.id === "large" ? "Large" : size.name} {formatMoney(price[size.id])}
+            {size.id === "large" ? "Large" : size.name} {gone.has(size.id) ? <strong className="text-danger">sold out</strong> : formatMoney(price[size.id])}
           </span>
         </span>
       ))}
@@ -86,6 +87,7 @@ const tile =
 
 export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onChange, onPie, onSlice }: Props) {
   const gone = new Set(soldOut);
+  const noPies = sizes.every((size) => gone.has(size.id));
   const offered = (items: SimpleItem[]) => items.filter((item) => mode === "inPerson" || !item.inStoreOnly);
 
   /** How many pies of one kind (or with two different halves) are in the order. */
@@ -113,7 +115,9 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
     const line = lineFor(itemId, detail);
     return (
       <div className="flex min-w-32 justify-end">
-        {line ? (
+        {line && gone.has(itemId) ? (
+          <Button look="quiet" onClick={() => onChange(setLineQuantity(lines, line.id, 0))}>Sold out · Remove</Button>
+        ) : line ? (
           <Stepper value={line.item.quantity} min={0} onChange={(quantity) => onChange(setLineQuantity(lines, line.id, quantity))} label={name} />
         ) : (
           <Button look="secondary" className="min-h-11" disabled={gone.has(itemId)} onClick={() => add(itemId, detail)} aria-label={`Add ${name}`}>
@@ -144,8 +148,8 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
               </ul>
             </li>
           ) : (
-            <li key={item.id} className="flex items-center justify-between gap-4 py-3">
-              <div className="min-w-0">
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-3">
+              <div className="min-w-0 flex-[1_1_9rem]">
                 <h3 className="text-lg font-bold leading-tight">{item.name}</h3>
                 {item.description && <p className="mt-1 text-base leading-snug text-charcoal/80">{item.description}</p>}
                 <Money cents={item.price} className="mt-1 block font-bold" />
@@ -161,6 +165,7 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
   return (
     <div className="space-y-10">
       <MenuSection title="Pizza">
+        {noPies && <Notice className="mt-3">All pizza sizes are sold out today.</Notice>}
         {piesFull && (
           <Notice className="mt-3">
             Your order has {maxPies} pies, the most we take in one online order. For a bigger order please call{" "}
@@ -173,37 +178,41 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {basePies.map((pie) => (
             <li key={pie.id}>
-              <button type="button" className={tile} disabled={piesFull} onClick={() => onPie(pie.id)}>
+              <button type="button" className={tile} disabled={piesFull || noPies} onClick={() => onPie(pie.id)}>
                 <TileName name={pie.name} />
                 <span className="mt-1 leading-snug">{pie.description}</span>
-                <SizePrices price={pie.price} className="mt-2" />
+                <SizePrices gone={gone} price={pie.price} className="mt-2" />
                 <InOrder count={piesOf(pie.id)} />
               </button>
             </li>
           ))}
           <li className="sm:col-span-2">
-            <button type="button" className={tile} disabled={piesFull} onClick={() => onPie("halves")}>
+            <button type="button" className={tile} disabled={piesFull || noPies} onClick={() => onPie("halves")}>
               <TileName name="Half and Half" />
               <span className="mt-1 leading-snug">Two different halves on one pie. Each half can be Traditional, White or one of Mack&rsquo;s Specials.</span>
               <InOrder count={piesOf("halves")} />
             </button>
           </li>
         </ul>
+        <GlutenFreeNotice className="mt-3" />
       </MenuSection>
 
       <MenuSection title={<>Mack&rsquo;s Specials</>}>
         <p className="mt-3">
-          <SizePrices price={specialtyPrice} />
+          <SizePrices gone={gone} price={specialtyPrice} />
         </p>
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {specialtyPies.map((pie) => (
             <li key={pie.id}>
-              <button type="button" className={`${tile} h-full`} disabled={piesFull || gone.has(pie.id)} onClick={() => onPie(pie.id)}>
+              <button type="button" className={`${tile} h-full`} disabled={piesFull || noPies || gone.has(pie.id)} onClick={() => onPie(pie.id)}>
                 <TileName name={pie.name} soldOut={gone.has(pie.id)} />
                 <span className="mt-1 leading-snug">
                   {pie.tag && <em>{pie.tag}: </em>}
                   {pie.toppings.join(", ")}
                 </span>
+                {!gone.has(pie.id) && pie.toppings.some((name) => gone.has(name)) && (
+                  <span className="mt-2 font-bold text-danger">Sold out – {pie.toppings.filter((name) => gone.has(name)).join(", ")}. You can leave it off.</span>
+                )}
                 {gone.has(pie.id) && <span className="mt-2 font-bold text-danger">Sold out today</span>}
                 <InOrder count={piesOf(pie.id)} />
               </button>

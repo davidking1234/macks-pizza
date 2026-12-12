@@ -30,6 +30,8 @@ describe("the practice night", () => {
     // Made-up pickup orders respect the block maximum like real ones.
     expect(Math.max(...boardBlocks(day).map((block) => block.pies))).toBeLessThanOrEqual(day.limits.max + 12);
     // Earlier orders are finished; later ones are not.
+    const [handedOver] = await sql`select (done_at at time zone 'America/New_York')::date::text as day from orders where status = 'done' limit 1`;
+    expect(handedOver.day).toBe(FRIDAY);
     expect(day.orders.filter((order) => order.time < at(17, 30)).every((order) => order.status === "done")).toBe(true);
     expect(day.orders.some((order) => order.time > at(18, 30) && order.status === "open")).toBe(true);
   });
@@ -82,7 +84,7 @@ describe("the practice night", () => {
     const [mail] = await sql<{ to_email: string; subject: string; body_text: string }[]>`select to_email, subject, body_text from emails where order_id = ${added[0].id}`;
     expect(mail.to_email).toBe("dana.whitman@example.com");
     expect(mail.subject).toContain("pickup number");
-    const link = /https:\/\/practice\.example\/order\/([A-Z0-9]+)\?k=(\S+)/.exec(mail.body_text);
+    const link = /https:\/\/practice\.example\/order\/([A-Z0-9]+)#k=(\S+)/.exec(mail.body_text);
     expect(link).not.toBeNull();
     const [row] = await sql<{ code: string }[]>`select code from orders where id = ${added[0].id}`;
     expect(link![1]).toBe(row.code);

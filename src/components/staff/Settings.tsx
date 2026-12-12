@@ -8,7 +8,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { drinks, salads, sizes, slices, specialtyPies, toppings } from "@/data/menu";
-import { api, problemMessage } from "@/lib/api";
+import { api, ApiProblem, problemMessage } from "@/lib/api";
 import type { Settings as SettingsData } from "@/lib/settings";
 import { OnlineRulesSection, OrderingSwitchesSection, SeasonSection } from "./SettingsAdmin";
 import { HoursSection, LeadTimesSection, PiesPerBlockSection, SpecialDaysSection } from "./SettingsHours";
@@ -61,7 +61,12 @@ export default function Settings() {
   const save = useCallback(
     async (changes: Partial<SettingsData>) => {
       try {
-        const answer = await api<{ settings: SettingsData }>(ADDRESS, changes);
+        const submit = (reviewed?: string) => api<{ settings: SettingsData }>(ADDRESS, { ...changes, reviewed });
+        const answer = await submit().catch(error => {
+          if (error instanceof ApiProblem && typeof error.data.review === "string" &&
+              window.confirm(error.message + "\n\nSave these hours anyway?")) return submit(error.data.review);
+          throw error;
+        });
         if (shown.current) keep({ ...shown.current, settings: answer.settings });
         return answer.settings;
       } catch (error) {
@@ -174,7 +179,7 @@ function SoldOutSection({ settings, allowed, save }: SectionProps) {
       </p>
       {!allowed && <p className="locked">You can see this list but not change it.</p>}
       <div className="actions soldout-top">
-        <b>{list.length === 0 ? "Nothing is marked sold out." : `${list.length} marked sold out.`}</b>
+        <b>{waiting > 0 ? "Updating availability…" : list.length === 0 ? "Nothing is marked sold out." : `${list.length} marked sold out.`}</b>
         {allowed && (
           <button type="button" className="btn" disabled={list.length === 0} onClick={() => change([])}>
             Clear all

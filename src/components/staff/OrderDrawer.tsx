@@ -3,23 +3,25 @@
 /** The panel that opens when an order on the board is tapped. */
 
 import { useEffect, useState, type ReactNode } from "react";
-import { api, problemMessage } from "@/lib/api";
-import type { BoardOrder } from "@/lib/board";
+import { ApiProblem, api, problemMessage } from "@/lib/api";
+import { cardDifference, type BoardOrder } from "@/lib/board";
 import { formatTime } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
 import { formatDay } from "@/lib/time";
 import { useStaff } from "./StaffGate";
 
-export type OrderDetail = BoardOrder & { date: string; email?: string; shorthand: string };
+export type OrderDetail = BoardOrder & { date: string; email?: string; shorthand: string; revision: string };
 type Detail = OrderDetail;
 
 export default function OrderDrawer({
   orderId,
+  readOnly = false,
   onClose,
   onChanged,
   footer,
 }: {
   orderId: string;
+  readOnly?: boolean;
   onClose: () => void;
   onChanged: () => void;
   /** Extra controls under the order (refunds and the log on the order history screen). Call `update` with the order after changing it. */
@@ -30,6 +32,7 @@ export default function OrderDrawer({
   const [text, setText] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const [override, setOverride] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   useEffect(() => {
@@ -53,16 +56,19 @@ export default function OrderDrawer({
   }, [onClose]);
 
   async function act(body: Record<string, unknown>, close = false) {
+    if (readOnly || busy) return;
     setBusy(true);
     setProblem("");
+    setOverride(false);
     try {
-      const data = await api<{ order: Detail }>(`/api/staff/orders/${orderId}`, body);
+      const data = await api<{ order: Detail }>(`/api/staff/orders/${orderId}`, { ...body, revision: order?.revision });
       setOrder(data.order);
       setText(data.order.shorthand);
       setConfirmCancel(false);
       onChanged();
       if (close) onClose();
     } catch (error) {
+      setOverride(error instanceof ApiProblem && error.data.override === true);
       setProblem(problemMessage(error));
     } finally {
       setBusy(false);
@@ -96,6 +102,10 @@ export default function OrderDrawer({
                 {order.name} {order.phone && <a href={`tel:${order.phone.replace(/\D/g, "")}`}>{order.phone}</a>} {order.email}
               </p>
             )}
+            {!cancelled && cardDifference(order) !== 0 && <p className="notice bad">
+              The items now cost {formatMoney(Math.abs(cardDifference(order)))} {cardDifference(order) > 0 ? "more" : "less"} than the original purchase.
+              Check refunds and register payments before settling the difference.
+            </p>}
             <ul className="lines">
               {order.items.map((item) => (
                 <li key={item.id}>
@@ -128,32 +138,36 @@ export default function OrderDrawer({
               )}
             </ul>
 
+            {readOnly && <p role="alert">Updates stopped. Wait for the board to reconnect before saving.</p>}
             {!cancelled && (
               <>
                 <label className="field">
                   Change the order
                   <span className="hint">
-                    One item per line, with the pickup time and name after the last pie.
-                    {order.source === "online" && " For an online order, changes here are for the kitchen: the customer has already paid."}
+                    {order.source === "online"
+                      ? "Leave the name and customer notes out. We keep them with the order."
+                      : "One item per line. Keep the name and any pickup time."}
+                    {paidByCard && " Changes don’t adjust the card payment. Settle any difference at the register."}
+                    {order.items.some(item => item.stage !== "waiting") && " The kitchen has started this order. Tell them about any changes."}
                   </span>
-                  <textarea className="input" value={text} onChange={(event) => setText(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+                  <textarea className="input" value={text} onChange={(event) => { setText(event.target.value); setOverride(false); setProblem(""); }} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                 </label>
                 <div className="actions">
-                  <button type="button" className="btn primary" disabled={busy || text.trim() === "" || text === order.shorthand} onClick={() => act({ action: "edit", text })}>
+                  <button type="button" className="btn primary" disabled={readOnly || busy || text.trim() === "" || text === order.shorthand} onClick={() => act({ action: "edit", text })}>
                     Save changes
                   </button>
                   {!paidByCard && (
-                    <button type="button" className="btn" disabled={busy} onClick={() => act({ action: order.paid ? "unpaid" : "paid" })}>
+                    <button type="button" className="btn" disabled={readOnly || busy} onClick={() => act({ action: order.paid ? "unpaid" : "paid" })}>
                       {order.paid ? "Mark not paid" : "Mark paid"}
                     </button>
                   )}
-                  <button type="button" className="btn" disabled={busy} onClick={() => act({ action: order.status === "done" ? "reopen" : "done" }, order.status !== "done")}>
+                  <button type="button" className="btn" disabled={readOnly || busy} onClick={() => act({ action: order.status === "done" ? "reopen" : "done" }, order.status !== "done")}>
                     {order.status === "done" ? "Bring back" : "Done, handed over"}
                   </button>
                 </div>
                 <div className="actions" style={{ marginTop: 18 }}>
                   {!confirmCancel ? (
-                    <button type="button" className="btn danger" disabled={busy} onClick={() => setConfirmCancel(true)}>
+                    <button type="button" className="btn danger" disabled={readOnly || busy} onClick={() => setConfirmCancel(true)}>
                       Cancel this order
                     </button>
                   ) : (
@@ -166,7 +180,7 @@ export default function OrderDrawer({
                           : "Take this order off the board?"}
                       </span>
                       {(!paidByCard || staff.can("admin")) && (
-                        <button type="button" className="btn danger" disabled={busy} onClick={() => act({ action: "cancel" }, true)}>
+                        <button type="button" className="btn danger" disabled={readOnly || busy} onClick={() => act({ action: "cancel" }, true)}>
                           Yes, cancel it
                         </button>
                       )}
@@ -184,6 +198,11 @@ export default function OrderDrawer({
           <p className="error" role="alert" style={{ marginTop: 12 }}>
             {problem}
           </p>
+        )}
+        {override && (
+          <button type="button" className="btn danger" disabled={readOnly || busy} onClick={() => act({ action: "edit", text, override: true })}>
+            Save over the limit
+          </button>
         )}
         {order &&
           footer?.(order, (next) => {

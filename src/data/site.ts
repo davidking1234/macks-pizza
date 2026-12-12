@@ -6,7 +6,7 @@
 export const site = {
   name: "Mack's Pizza of Stone Harbor",
   tagline:
-    "Savor genuine, hand-tossed pizzas in a welcoming, family-oriented atmosphere just a short walk from the beach.",
+    "Hand-tossed pies at 83rd and 3rd since 1987, a short walk from the beach.",
   phone: { display: "(609) 368-6224", href: "tel:+16093686224" },
   address: {
     street: "8301 3rd Avenue",

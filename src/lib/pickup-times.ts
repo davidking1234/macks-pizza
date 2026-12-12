@@ -52,6 +52,9 @@ export interface PickupRequest {
   settings: TimingSettings;
   /** Block start times staff have removed from online ordering. */
   closedBlocks?: number[];
+  firstBlock?: number;
+  /** The kitchen may close partway through its final block. */
+  lastMinute?: number;
   /** Start of the last block of the night. */
   lastBlock: number;
 }
@@ -77,6 +80,7 @@ export function piesInBlock(
  */
 export function findPickupMinute(block: number, req: PickupRequest): number | null {
   const { now, pies, entries, settings } = req;
+  if (block < (req.firstBlock ?? 0) || block > req.lastBlock || blockStart(block, settings) !== block) return null;
   if (req.closedBlocks?.includes(block)) return null;
   if (piesInBlock(entries, block, settings) + pies > settings.maxPiesPerBlock) {
     return null;
@@ -85,7 +89,7 @@ export function findPickupMinute(block: number, req: PickupRequest): number | nu
   const earliest = now + settings.pickupLeadMinutes;
   const minutes: number[] = [];
   for (let m = block; m < block + settings.blockMinutes; m++) {
-    if (m >= earliest) minutes.push(m);
+    if (m >= earliest && m <= (req.lastMinute ?? 1439)) minutes.push(m);
   }
   if (minutes.length === 0) return null;
 
@@ -108,7 +112,7 @@ export function findPickupMinute(block: number, req: PickupRequest): number | nu
 /** Block start times an online customer can choose from. */
 export function availablePickupBlocks(req: PickupRequest): number[] {
   const { settings } = req;
-  const first = blockStart(req.now + settings.pickupLeadMinutes, settings);
+  const first = Math.max(req.firstBlock ?? 0, blockStart(req.now + settings.pickupLeadMinutes, settings));
   const blocks: number[] = [];
   for (let b = first; b <= req.lastBlock; b += settings.blockMinutes) {
     if (findPickupMinute(b, req) !== null) blocks.push(b);
@@ -124,16 +128,15 @@ export interface PickupAssignment {
 }
 
 /**
- * Give an online pickup order its minute when the order is placed. If the
- * block the customer chose has filled up since, use the next block that can
- * take it. Returns null when nothing is left tonight.
+ * Search forward for a suggestion or a simulated arrival. Checkout must call
+ * findPickupMinute for the selected block and ask again if that block filled.
  */
 export function assignPickupTime(
   requestedBlock: number,
   req: PickupRequest,
 ): PickupAssignment | null {
   const { settings } = req;
-  for (let b = requestedBlock; b <= req.lastBlock; b += settings.blockMinutes) {
+  for (let b = Math.max(requestedBlock, req.firstBlock ?? 0, blockStart(req.now + settings.pickupLeadMinutes, settings)); b <= req.lastBlock; b += settings.blockMinutes) {
     const time = findPickupMinute(b, req);
     if (time !== null) return { time, movedToLaterBlock: b !== requestedBlock };
   }
@@ -154,4 +157,9 @@ export function formatTime(time: number): string {
   const hour24 = Math.floor(time / 60);
   const hour12 = ((hour24 + 11) % 12) + 1;
   return `${hour12}:${String(time % 60).padStart(2, "0")}`;
+}
+
+/** The number staff say over the phone. 6:57 PM is 657. */
+export function pickupNumber(time: number): string {
+  return formatTime(time).replace(":", "");
 }

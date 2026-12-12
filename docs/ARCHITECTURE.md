@@ -33,18 +33,19 @@
 
 ## Payment safety invariants
 
-Preserve every property below when touching `placeOnlineOrder`, `placeInPersonOrder`, or `src/server/payments.ts` (verified by `payment-safety.test.ts`):
+`payment-safety.test.ts` uses Postgres and a Square stand-in to exercise both pickup and in-person checkout.
 
-- **Hold before charge:** Paid orders are written as `pending`, then the card is charged, then the row is confirmed. A clear decline deletes the row.
-- **Unknown outcome recovery:** If Square does not answer, the hold stays (`PaymentUnknown`) and the browser retries with the same checkout key (stored only as a hash). Retry finds the existing row and queries Square for an existing payment on that order code before charging again. Duplicate identical requests return the same order.
-- **Abandoned hold cleanup:** `settleHeldOrders()` refunds and clears unresolved holds after 15 minutes.
-- **Double-refund prevention:** Refund requests send `alreadyRefunded`; if the DB value changed, `refundOrder` pays nothing and returns `409`.
-- **Clean Square orders:** Each card attempt creates its own itemized Square order. Clear declines or total mismatches call `cancelSquareOrder`; timeouts do not cancel because the charge may have succeeded.
+- **Hold before charge.** Write the order as `pending` before contacting Square. After payment completes, queue the email inside a savepoint in the confirmation transaction. A queue insert failure records an activity entry and leaves the order intact. The same applies to cancellation. A clear decline releases the hold. A decline or order total mismatch calls `cancelSquareOrder`. A fresh attempt after a decline gets a new itemized order.
+- **Retry the same order.** The database stores a hash of the checkout key and a separate hash of the validated order. A retry with the same key and details checks Square for the original payment first. Even if the card form returns a new token, both Square idempotency keys stay the same. An incomplete lookup or unsettled payment keeps the hold (`PaymentUnknown`). A retry after the promised time directs the customer to call.
+- **Coordinate with cleanup.** `payment_claim_until` lets one worker charge or settle the hold without keeping a database transaction open during network calls. The six-minute claim expires after a crash. A hold with no charge started expires after ten minutes. Once charging starts it counts toward capacity until confirmed or released. After 15 minutes only `settleHeldOrders()` can claim it. Cleanup checks the original payment mode and refunds a completed charge before deleting the hold.
+- **Protect refunds and cancellations.** Check `alreadyRefunded` under the order lock and return `409` on a stale amount. Both actions use the same one-minute claim. A cancellation keeps its pickup slot until Square accepts the refund. Record the cancellation, refund and activity together. If the answer is lost, retry the same action and amount with the same Square key.
+
+**Operational limits.** Cleanup runs after requests and depends on traffic. There is no Square webhook receiver. An accepted `PENDING` refund can still fail later. Check uncertain refunds in Square before issuing a separate refund. Test lost responses and refund settlement in Square Sandbox before launch.
 
 ## Rate limits, email, Square hours & health
 
 - **Rate limits (`src/server/limits.ts`):** `countAttempt` limits pay attempts, table orders, sign-ups, and sign-ins per IP (and table/name). Practice DBs get 10x+ roomier order limits for family practice nights.
-- **Emails (`src/server/emails.ts`, `email-send.ts`):** Written to `emails` table first; sent via Resend when `RESEND_API_KEY` and `EMAIL_FROM` are set. Practice emails carry `[Practice]` in the subject; simulated practice orders (`note = 'practice'`) are never emailed. Cancel/reset links are scrubbed (`hideOldEmailLinks`) once sent, abandoned, or 24h old.
+- **Emails.** Queue messages in `emails` first. Delivery requires `RESEND_API_KEY` and `EMAIL_FROM`. On a practice database it also requires an exact recipient match in `PRACTICE_EMAIL_ALLOWLIST`. Practice subjects start with `[Practice]`. Simulated orders (`note = 'practice'`) stay on screen even after a reset deletes their order. The worker records `sent_at` only after provider acceptance. It hides private links on acceptance, after three failed attempts, or on the next cleanup after 24 hours. See [email recovery](MESSAGING.md#existing-email-and-future-caller-lookup).
 - **Opening hours (`src/server/square-hours.ts`):** Two-way sync with Square when keys are configured; failed pushes are recorded and retried.
 - **Health (`/api/health`):** Reports DB connectivity and categorized failure mode (wrong password, unreachable host, placeholder) without leaking credentials. Vercel has no IPv6, so `DATABASE_URL` must use Supabase's **Shared pooler in Transaction mode** (`...pooler.supabase.com:6543`).
 

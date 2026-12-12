@@ -12,29 +12,14 @@ import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore
 import { api, problemMessage } from "@/lib/api";
 import { groupSame, orderAgain } from "@/lib/cart";
 import { describeItem } from "@/lib/describe";
-import type { Account, CustomerInfo, CustomerOrder, OrderConfig, PickupTimes } from "@/lib/customer-api";
+import type { Account, CustomerInfo, CustomerOrder, OrderConfig } from "@/lib/customer-api";
 import { isComing } from "@/lib/order-status";
-import { formatTime } from "@/lib/pickup-times";
+import { pickupNumber } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
 import { tableName } from "@/lib/tables";
-import { formatClock, formatDay, restaurantTime } from "@/lib/time";
+import { formatClock, formatDay } from "@/lib/time";
 import { saveCart } from "./cart-store";
 import { Button, Choice, Field, Figure, linkClass, LinkButton, Loading, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle } from "./ui";
-
-/**
- * Today's date at the restaurant, to tell coming orders from past ones. The
- * pickup times list starts with today (and follows the practice clock); if it
- * cannot be had, this device's clock is used.
- */
-async function restaurantToday(): Promise<string> {
-  const fallback = restaurantTime(new Date()).date;
-  try {
-    const times = await api<PickupTimes>("/api/order/times?pies=1");
-    return times.days[0]?.date ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 /** Asks for the email address and sends a link for choosing a new password. */
 function Forgot({ email: startEmail, onBack }: { email: string; onBack: () => void }) {
@@ -257,7 +242,7 @@ function OrderCard({ order, onAgain, onChanged }: { order: CustomerOrder; onAgai
       <div className="flex items-baseline justify-between gap-4">
         <p className="font-bold leading-tight">
           {formatDay(order.date)}
-          {order.kind === "pickup" ? `, pickup number ${formatTime(order.time)}` : ` at ${formatClock(order.time)}`}
+          {order.kind === "pickup" ? ` at ${formatClock(order.time)}, pickup number ${pickupNumber(order.time)}` : ` at ${formatClock(order.time)}`}
         </p>
         <Money cents={order.total} className="font-bold" />
       </div>
@@ -416,9 +401,10 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    Promise.all([api<Account>("/api/account"), restaurantToday()])
-      .then(([data, today]) => {
-        setAccount({ ...data, today });
+    api<Account>("/api/account")
+      .then((data) => {
+        if (data.customer && !data.today) throw new Error("We couldn’t check today’s orders. Please try again.");
+        setAccount({ ...data, today: data.today ?? "" });
         setProblem("");
       })
       .catch((error) => setProblem(problemMessage(error)));

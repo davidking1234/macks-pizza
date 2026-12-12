@@ -173,7 +173,7 @@ export function pickupWindow(settings: Settings, day: string): PickupWindow | nu
   if (!hours) return null;
   const size = defaultTimingSettings.blockMinutes;
   const firstBlock = Math.ceil((hours.open + settings.firstPickupAfterOpenMinutes) / size) * size;
-  const lastBlock = Math.floor((hours.close - settings.lastPickupBeforeCloseMinutes) / size) * size;
+  const lastBlock = Math.floor((hours.close - Math.max(1, settings.lastPickupBeforeCloseMinutes)) / size) * size;
   return lastBlock >= firstBlock ? { firstBlock, lastBlock } : null;
 }
 

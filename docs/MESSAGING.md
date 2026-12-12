@@ -1,0 +1,52 @@
+# Confirming a caller's order
+
+## What works now
+
+When a caller wants a callback, staff can add the phone number to the shorthand. Read back the saved pickup time, number, name and total. A phone number alone gives us no permission to text. **No text messages are sent.** Never put real phone numbers or customer information into Practice Night.
+
+The [local preview](../src/lib/phone-confirmation.ts) is a rehearsal fixture with no network connection, provider account, credentials, database changes or send button. [Tests](../src/lib/phone-confirmation.test.ts) cover missing or withdrawn permission, wrong order or number, canceled or pending tickets, unverified prices and a long order. For a synthetic ticket the preview reads
+
+> Mack's Pizza of Stone Harbor. Pickup #657 on Fri, Jul 9 at 6:57 PM. 1 pie, 2 salads. $51 due. Give your number and name. Reply STOP to unsubscribe.
+
+The counts come from items, not the number of lines on the board. The preview uses the saved total and payment state. It omits personal details, free-text notes, cancellation links and internal order codes. It falls back to a total item count for long orders. Keep a single plain GSM-7 segment where possible and check the encoded length with the chosen provider. A smart quote or emoji can change the encoding and increase cost. See [Twilio's segment guide](https://www.twilio.com/docs/glossary/what-sms-character-limit).
+
+## Before offering this service
+
+1. Obtain approval for the provider, cost, customer wording, privacy policy, retention schedule and registration. Have counsel review the actual process, including current federal and New Jersey requirements. This is a design proposal, not a legal determination.
+2. Ask separately for each order. A proposed script is “Would you like one text from Mack's Pizza confirming this order? It's optional. Message and data rates may apply. Reply STOP to opt out or HELP for help.” Confirm the number back. A decline leaves the order unchanged. Keep this separate from marketing and from the customer's permission to call about an order. Verify the verbal script and required evidence with the provider during registration. [Twilio's messaging policy](https://www.twilio.com/en-us/legal/messaging-policy) distinguishes informational consent, sender identification, proof and revocation.
+3. Store only the necessary evidence of permission, linked to that order and exact normalized recipient, with script version, staff ID, channel and time. Default to off. Changing the number invalidates the match. Check permission and the shared suppression list both when queuing and before sending.
+4. Enable two-way opt-out handling. Immediately suppress on STOP and recognized variants, accept requests over the phone and review replies like “please don't text me again.” HELP should give shop contact information. The provider may send its own keyword reply. Do not duplicate it. A STOP or CANCEL text must **never cancel the pizza order**. Do not clear suppression from a later call or treat START as blanket permission. Review the [FCC's revocation order](https://docs.fcc.gov/public/attachments/FCC-24-24A1.pdf#page=20), [subsequent waiver](https://docs.fcc.gov/public/attachments/DA-26-12A1.pdf) and [Twilio's keyword events](https://help.twilio.com/articles/31560110671259-How-to-Track-Opt-Out-Opt-In-and-Help-Messages-Using-the-OptOutType-Parameter) at activation.
+5. Use synthetic data for the rehearsal. No paid account, port, phone number, provider test send or real customer communication is authorized by this work.
+
+## Provider shortlist and sample cost
+
+US rates checked December 12, 2026. These are budgeting examples for a local 10-digit business sender. Verify rates and qualification again before ordering anything. The examples assume 1,000 one-part outbound texts to AT&T, exclude replies, taxes, phone rental and registration, and do not imply a delivery guarantee.
+
+| Provider | Base per outbound part | Example carrier cost per part | Example total for 1,000 |
+| --- | --- | --- | --- |
+| [Twilio US long code](https://www.twilio.com/en-us/sms/pricing/us) | $0.0083 | $0.0035 | $11.80 |
+| [Telnyx US local SMS](https://telnyx.com/pricing/messaging) | $0.0040 | $0.0035 | $7.50 |
+
+**Recommendation.** Start by evaluating Twilio's low-volume option. Its documented keyword handling, signatures and delivery callbacks are helpful for a small team. Keep Telnyx as a lower-cost alternative and compare actual delivery reports, support and privacy controls. The difference in this example is $4.30 per thousand. Reported provider acceptance is not proof that a customer saw the text.
+
+A [Twilio local number](https://www.twilio.com/en-us/sms/pricing/us) lists at $1.15 monthly. If eligible, the low-volume standard brand is $4.50 once, campaign vetting is $15 and a qualifying low-volume mixed campaign is $1.50 monthly. Standard brands and campaigns can cost more. See the [registration fee schedule](https://help.twilio.com/hc/en-us/articles/1260803965530-A2P-10DLC-Fees). Both options require business and campaign review for US application-to-person messaging over local long codes. Prepare business identity, sample messages, permission flow, HELP and STOP behavior, website terms and privacy details. Register the number against the approved campaign before use. See [Twilio 10DLC](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc) and [Telnyx 10DLC](https://support.telnyx.com/en/articles/6325731-register-for-10dlc-messaging).
+
+## Delivery and failure handling
+
+- **Keep orders independent.** Commit the ticket first. Return its saved state to the board even if no messaging worker is running. Derive a separate delivery job from the committed order and recorded permission. An idempotent sweep can find missed jobs. Enforce a unique key per order, channel and confirmation event. Never call order creation or card charging to retry a message.
+- **Fail closed.** Require a live database, approved sender and explicit enablement. Suppress simulations, practice and test environments even when keys are present. Do not send from an order preview, stale schedule, unknown payment, canceled order or unresolved price. Reread the ticket before dispatch. If details changed after a text, flag the staff member to call. One confirmation does not authorize a stream of updates.
+- **Claim work safely.** Use a short renewable worker lease, record provider IDs and process each provider event once. A provider timeout after possible acceptance needs reconciliation before retrying. If the provider cannot prove the outcome, mark it unknown for staff. Retry only clear transient failures with backoff and stop before pickup. A stale worker must not overwrite a newer result. Track queued, accepted, delivered, undelivered, failed, suppressed and unknown separately. Do not regress a terminal result on a late callback. [Twilio delivery callbacks](https://www.twilio.com/docs/messaging/guides/track-outbound-message-status) and [webhook verification](https://www.twilio.com/docs/usage/webhooks/webhooks-security) cover the provider side. Validate signatures before processing any event.
+- **Test before launch.** Simulate two workers, duplicate and reversed callbacks, a timeout after submission, a changed number, STOP while queued, a wrong signature, an altered ticket, a worker crash and a stale job. A failed send should offer a callback using the existing order number with no second ticket or payment.
+- **Limit exposure.** Avoid putting phone numbers, names, message bodies and provider payloads in logs, error traces, screenshots, analytics or printouts. Restrict contact lookup to authorized staff. Use an independently keyed hash for suppression matching. Approve short operational retention for bodies and callback details, account for backups and separately retain necessary consent and suppression evidence. Twilio's default log visibility of 400 days does not guarantee erasure. Configure deletion, review bulk exports and allow for up to 30 days of backup retention after deletion. See [Twilio storage and deletion](https://help.twilio.com/hc/en-us/articles/223181008-Twilio-SMS-message-and-traffic-storage).
+
+## Existing email and future caller lookup
+
+Online confirmation is recorded with the successful order in [orders.ts](../src/server/orders.ts). [Request handling](../src/server/request.ts) asks [the sender](../src/server/email-send.ts) to run after the response. Delivery requires both `RESEND_API_KEY` and `EMAIL_FROM`.
+
+On a practice database, leave `PRACTICE_EMAIL_ALLOWLIST` empty to keep all email on screen. For an approved test, list individual inboxes separated by commas. Matching ignores case and does not expand wildcards or domains. Check the last day's queue before adding an address because recent messages can become eligible. Simulated orders are always excluded. Live ignores the practice list.
+
+The worker claims one email for one minute. A crash leaves the attempt count and `sent_at` unchanged. A later worker can retry an expired claim using the same `macks-email-<id>` key. Only a response with a Resend message ID records acceptance. A late result from an earlier worker cannot replace it. The sender tries each email at most once per run and stops after three recorded failures or 24 hours. It removes private order and password-reset keys from the stored copy on success or abandonment.
+
+Recovery depends on more requests reaching the app. There is no independent schedule or inbox delivery tracking. A future phone receipt needs a separate pay-at-pickup template. The existing [card receipt](../src/server/emails.ts) states payment by card and includes a private self-service link. Do not reuse those claims.
+
+Ask which phone service the shop already uses and whether it offers authenticated inbound-call events or a read-only integration. Keep the existing line ringing if this app is down. A signed event could populate a temporary suggestion on the relevant staff device, deduplicated by call ID and expired promptly. Never place an order, join identities or expose history based solely on caller ID. Verify the caller before any lookup, obtain permission for saved history, and offer a fresh-order fallback. Do not record calls. [Twilio's inbound voice requests](https://www.twilio.com/docs/voice/twiml) illustrate a provider API if the existing phone system lacks one. Porting or redirecting the shop's line needs a separate business decision.

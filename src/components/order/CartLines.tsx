@@ -52,7 +52,7 @@ export default function CartLines({ lines, mode, soldOut, maxPies, onChange, onE
                 <p className="font-bold leading-tight">{title}</p>
                 <Money cents={priceItem(item).amount} className="font-bold" />
               </div>
-              {details && <p className="mt-1 text-base leading-snug text-charcoal/80">{details}</p>}
+              {details && <p className="mt-1 text-base leading-snug text-charcoal/80 [overflow-wrap:anywhere]">{details}</p>}
               {problem && <p className="mt-1 text-base text-danger">{problem}</p>}
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <Stepper value={item.quantity} max={Math.min(room, 20)} onChange={(quantity) => onChange(setLineQuantity(lines, line.id, quantity))} label={title} />

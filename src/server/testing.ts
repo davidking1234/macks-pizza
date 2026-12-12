@@ -18,6 +18,11 @@ let shared: Sql | undefined;
 /** An empty database with the current schema, marked as a practice site. */
 export async function testDb(): Promise<Sql> {
   if (!shared) {
+    const address = new URL(url);
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(address.hostname) ||
+        !/^\/macks_(test|safety)$/.test(address.pathname) || address.search || url === process.env.DATABASE_URL) {
+      throw new Error("Tests require a separate local macks_test or macks_safety database.");
+    }
     shared = postgres(url, { prepare: false, max: 5, onnotice: () => {} });
     await shared.unsafe("drop schema public cascade; create schema public;");
     // scripts/migrate.mjs makes this table before it runs the files, and a file may refer to it.

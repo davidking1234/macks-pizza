@@ -5,14 +5,15 @@
  * order. `toShorthand` writes any order item, including online orders, the
  * way the kitchen is used to reading it on the board.
  *
- * The reader never refuses a line. Words it does not know become the
- * customer's name or a note, and anything it cannot price exactly is flagged
- * for staff to check.
+ * Keep the text for corrections. Return an interpretation for the preview
+ * even when a problem needs to be fixed before the order can be added.
  */
 
 import { specialtyPies, type PieBase, type SizeId } from "@/data/menu";
 import { newPie, type HalfStyle, type OrderItem, type PieItem, type Portion, type SimpleOrderItem, type SliceItem } from "./order";
 import { priceItem, type Price } from "./pricing";
+import { formatClock } from "./time";
+import { formatTime } from "./pickup-times";
 
 const toppingCodes: Record<string, string> = {
   pep: "Pepperoni",
@@ -102,6 +103,7 @@ const simpleHeads: Record<string, string> = {
   salad: "caesar",
   salads: "caesar",
   dressing: "dressing-bottle",
+  dressings: "dressing-bottle",
   twoliter: "two-liter",
   water: "water",
   waters: "water",
@@ -109,6 +111,7 @@ const simpleHeads: Record<string, string> = {
   juices: "juice",
   birch: "birch-beer",
   fountain: "fountain",
+  fountains: "fountain",
   soda: "fountain",
   sodas: "fountain",
 };
@@ -116,25 +119,32 @@ const simpleHeads: Record<string, string> = {
 const sliceHeads = new Set(["sl", "slice", "slices"]);
 const whiteWords = new Set(["white", "w", "wh"]);
 const sodaFlavours: Record<string, string> = { coke: "Coke", diet: "Diet Coke", sprite: "Sprite" };
+// A common typo must not quietly become part of a surname. Ask instead of
+// autocorrecting, and let staff override this list with "for <name>".
+const checkWords = new Set([
+  "pepperonni", "pepperroni", "pepproni", "peperoni", "pepp", "mushrom", "mushroms", "muhs", "sasuage", "saussage", "sausagee",
+  "extra", "xtra", "lt", "lite", "light", "no", "chz", "cheese", "sauce", "half", "quarter", "am", "pm",
+]);
 const tablePattern = /^(?:[btco][1-4]|0[1-4])$/;
 
 function toppingName(word: string): string | undefined {
-  return toppingCodes[toppingAliases[word] ?? word];
+  const code = Object.hasOwn(toppingAliases, word) ? toppingAliases[word] : word;
+  return Object.hasOwn(toppingCodes, code) ? toppingCodes[code] : undefined;
 }
 
 function isItemWord(word: string): boolean {
   return (
-    word in pieHeads ||
-    word in simpleHeads ||
+    Object.hasOwn(pieHeads, word) ||
+    Object.hasOwn(simpleHeads, word) ||
     sliceHeads.has(word) ||
     whiteWords.has(word) ||
-    word in specialtyCodes ||
+    Object.hasOwn(specialtyCodes, word) ||
     toppingName(word) !== undefined
   );
 }
 
 function isKnownWord(word: string): boolean {
-  return isItemWord(word) || word in optionCodes || /^[yn]{2}$/.test(word) || word === "1/2" || word === "s";
+  return isItemWord(word) || Object.hasOwn(optionCodes, word) || /^[yn]{2}$/.test(word) || word === "1/2" || word === "s";
 }
 
 export interface ParsedLine {
@@ -148,8 +158,13 @@ export interface ParsedLine {
 export interface ParsedOrder {
   lines: ParsedLine[];
   items: OrderItem[];
+  /** Fix these before saving. A warning alone doesn't prevent a save. */
+  problems: string[];
   /** Minutes since midnight, if a time was typed. */
   time?: number;
+  timeToken?: string;
+  /** Ten digits for a callback. This does not grant permission to send texts. */
+  phone?: string;
   name?: string;
   table?: string;
   /** The amount due staff typed ("$56"), in cents. It overrides ours. */
@@ -177,15 +192,18 @@ function capitalise(word: string): string {
   return word === word.toLowerCase() ? word.charAt(0).toUpperCase() + word.slice(1) : word;
 }
 
-interface OrderLevel {
-  time?: number;
+interface OrderLevel extends Omit<ParsedOrder, "lines" | "items" | "name" | "price"> {
   nameParts: string[];
-  table?: string;
-  amountTyped?: number;
-  paid: boolean;
-  online: boolean;
-  toGo: boolean;
-  here: boolean;
+}
+
+function readTime(order: OrderLevel, token: string, time: number | undefined) {
+  if (time === undefined) {
+    order.problems.push(`Check “${token}”. Type a pickup time like 645 or 6:45.`);
+    return;
+  }
+  if (order.time !== undefined) order.problems.push("Choose one pickup time for the whole order.");
+  order.time = time;
+  order.timeToken = token;
 }
 
 /** Splits "pmush", "prg" or "3salads" into the words staff meant. */
@@ -209,7 +227,7 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
   let noGarlic = false;
   let noSeasoning = false;
 
-  let text = ` ${raw} `.replace(/[*`]/g, " ").replace(/½/g, " 1/2 ").replace(/\([^)]*\)/g, " ");
+  let text = ` ${raw} `.replace(/[*`]/g, " ").replace(/½/g, " 1/2 ");
 
   const take = (pattern: RegExp, use: (match: RegExpExecArray) => string | void) => {
     const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
@@ -219,14 +237,23 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
     });
   };
 
-  take(/\$\s*(\d+(?:\.\d{1,2})?)/i, (m) => {
-    order.amountTyped = Math.round(Number(m[1]) * 100);
+  // Collect callbacks before reading times or stripping the old "(8 pies)"
+  // counts. A partial phone number must never turn into a pickup number.
+  take(/(?<!\S)(?:\+?1[ .-]*)?(?:\(\d{3}\)|\d{3})[ .-]*\d{3}[ .-]*\d{4}(?!\S)/, ([phone]) => {
+    if (order.phone) order.problems.push("Keep just one callback number.");
+    order.phone = phone.replace(/\D/g, "").slice(-10);
   });
-  take(/\b(\d{1,2}):([\do]{2})\b/i, (m) => {
-    const time = toMinutes(Number(m[1]), Number(m[2].replace(/o/gi, "0")));
-    if (time !== undefined) order.time = time;
+  take(/\(\s*\d+\s*pies?\s*\)/i, () => {});
+  take(/\(([^()]*)\)/, ([, note]) => {
+    if (/^\d+$/.test(note.trim())) order.problems.push("Check the phone number. Include all 10 digits.");
+    else if (note.trim()) pieNotes.push(note.trim());
   });
-  take(/\bcut\s*(?:in|into)\s*(\d+)?/i, (m) => {
+  take(/\$\s*(\d+(?:\.\d{1,2})?)(?!\S)/, (m) => {
+    const cents = Math.round(Number(m[1]) * 100);
+    if (order.amountTyped !== undefined || cents > 2147483647) order.problems.push("Check the total and type just one dollar amount.");
+    else order.amountTyped = cents;
+  });
+  take(/\bcut\s*(?:into|in)\s*(\d+)?/i, (m) => {
     pieNotes.push(m[1] ? `cut in ${m[1]}` : "cut");
   });
   take(/\bcuts\b/i, () => {
@@ -250,6 +277,12 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
   take(/\bol\b/i, () => {
     order.online = true;
   });
+  // Names can collide with kitchen words ("Tom White"). Use "for" to
+  // explicitly separate the name from the items on this line.
+  take(/\bfor\s+(?=(?:[btco][1-4]|0[1-4])\b)/i, () => {});
+  take(/\bfor\s+([\p{L}\p{M}'’.-]+(?:\s+[\p{L}\p{M}'’.-]+)*)(?=\s|$)/iu, ([, name]) => {
+    order.nameParts.push(...name.split(/\s+/).map(capitalise));
+  });
   take(/\b(?:lt|lite|light|lightly)\s*(?:wd|well\s*done)\b/i, () => {
     pieOptions.push("Lightly well done");
   });
@@ -269,23 +302,45 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
     pieOptions.push("Lightly cooked");
   });
   take(/\b(?:xtra|extra|ex|x)\s*(?:chz|cheese)\b/i, () => "xch");
+  take(/\b(?:extra|xtra)\s+(ric(?:otta)?|g(?:arlic)?|s(?:easoning)?)\b/i, ([, word]) => {
+    const first = word[0].toLowerCase();
+    pieOptions.push(first === "r" ? "Extra ricotta" : first === "g" ? "Extra garlic" : "Extra seasoning");
+  });
+  take(/\b(?:gluten[-\s]+free|gf)(?:\s+(?:pies?|pizzas?))?\b/i, () => "gf");
+  take(/\bmy\s+pies?\b/i, () => "mp");
+  take(/\blarge(?:\s+(?:pies?|pizzas?))?\b/i, () => "p");
+  take(/\bwhite\s+(?:pies?|pizzas?)\b/i, () => "white");
+  take(/\b(?:plain|traditional|red)\s+(?:pies?|pizzas?)\b/i, () => "plain");
+  take(/\b(?:pies|pizzas)\b/i, () => "p");
+  take(/\bgreen\s+peppers?\b/i, () => "gp");
+  take(/\bblack\s+olives?\b/i, () => "bo");
+  take(/\b(?:red\s+roasted|roasted\s+red)\s+peppers?\b/i, () => "rrp");
+  take(/\bbroccoli\s+rabe\b/i, () => "rob");
+  take(/\bsun[-\s]+dried\s+tomato(?:es)?\b/i, () => "sdt");
   take(/\bwell\s*done\b/i, () => "wd");
   take(/\bhalf\s*baked\b/i, () => "hb");
+  take(/\bhalf\b/i, () => "1/2");
   take(/\bdouble\s*cut\b/i, () => "dc");
   take(/\b(?:not|no)\s*cut\b/i, () => "nc");
   take(/\b(?:2|two)\s*-?\s*lit(?:er|re)s?\b/i, () => "twoliter");
-  take(/\bbirch\s*beer\b/i, () => "birch");
+  take(/\bbirch\s*beers?\b/i, () => "birch");
+  take(/\b1\/2\s+no\s+([a-z]+)\b/i, ([, word]) => {
+    if (!toppingName(word.toLowerCase())) order.problems.push("Check which topping to leave off half.");
+    else pieNotes.push("½ no " + word.toLowerCase());
+  });
   take(/\bno\s+([a-z]+)\b/i, (m) => {
     const word = m[1].toLowerCase();
     const name = toppingName(word);
     if (name === "Garlic") noGarlic = true;
     else if (word === "s" || word === "seasoning") noSeasoning = true;
     else if (name) without.push(name);
-    else return m[0];
+    else order.problems.push("Check “" + m[0] + "”. Put a special request in parentheses.");
   });
   take(/\badd\b/i, () => {});
-  take(/\blite\b/i, () => {
-    pieNotes.push("lite");
+  take(/\b(?:lt|lite|light)\s+([a-z]+)\b/i, ([original, word]) => {
+    if (!toppingName(word.toLowerCase())) return original;
+    pieNotes.push("light " + word.toLowerCase());
+    return word;
   });
 
   const words = text
@@ -299,6 +354,8 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
   let item: OrderItem | undefined;
   let portion: Portion = "whole";
   let quantity = 1;
+  let afterPickup = false;
+  let skipSuffixAt = -1;
 
   const start = (next: OrderItem) => {
     next.quantity = quantity;
@@ -317,7 +374,6 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
   };
   const isWhiteHere = (target: PieItem): boolean => {
     const style = portion === "left" ? target.left : portion === "right" ? target.right : undefined;
-    if (style?.specialty) return specialtyPies.find((entry) => entry.id === style.specialty)?.base === "white";
     return (style?.base ?? target.base) === "white";
   };
 
@@ -325,27 +381,68 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
     const word = original.toLowerCase();
     const next = words[index + 1]?.toLowerCase();
 
+    if (index === skipSuffixAt) return;
+    if (afterPickup && ["tom", "white", "basil", "bo"].includes(word)) {
+      order.nameParts.push(capitalise(original));
+      return;
+    }
+    const clock = /^(\d{1,2})(?::?([\do]{2}))?([ap]m)?$/.exec(word);
+    if (clock && (word.includes(":") || clock[3] || next === "am" || next === "pm")) {
+      const hour = Number(clock[1]);
+      const minute = Number((clock[2] ?? "00").replace(/o/g, "0"));
+      const suffix = clock[3] ?? (next === "am" || next === "pm" ? next : undefined);
+      let token = original;
+      if (suffix && !clock[3]) {
+        skipSuffixAt = index + 1;
+        token += " " + words[index + 1];
+      }
+      const time = toMinutes(hour, minute);
+      readTime(order, token, suffix && time !== undefined ? (hour % 12 + (suffix === "pm" ? 12 : 0)) * 60 + minute : time);
+      afterPickup = Boolean(item);
+      return;
+    }
     if (tablePattern.test(word)) {
-      order.table = word.replace(/^0/, "o");
+      const table = word.replace(/^0/, "o");
+      if (order.table && order.table !== table) order.problems.push("Choose one table for the whole order.");
+      order.table = table;
       return;
     }
     if (/^\d+$/.test(word)) {
-      if (word.length <= 2 && !item && next !== undefined && isItemWord(next)) {
-        quantity = Number(word);
+      if (word.length <= 2 && next && isItemWord(next) && (!item || Object.hasOwn(simpleHeads, next) || sliceHeads.has(next))) {
+        if (Number(word) === 0) order.problems.push("Use at least one of each item.");
+        else quantity = Number(word);
         return;
       }
-      const time =
-        word.length >= 3 ? toMinutes(Number(word.slice(0, -2)), Number(word.slice(-2))) : toMinutes(Number(word), 0);
-      if (time !== undefined) order.time = time;
-      else line.warnings.push(`Not sure what "${original}" means`);
+      if (word.length <= 2 && item && next && Object.hasOwn(pieHeads, next)) {
+        order.problems.push("Put / before another pie or use a time like 6:00.");
+        return;
+      }
+      if (word.length > 4) {
+        order.problems.push("Check the phone number. Include all 10 digits.");
+        return;
+      }
+      const time = word.length >= 3 ? toMinutes(Number(word.slice(0, -2)), Number(word.slice(-2))) : toMinutes(Number(word), 0);
+      readTime(order, original, time);
+      afterPickup = Boolean(item);
       return;
     }
     if (word === "1/2") {
+      if (portion === "right") order.problems.push("Use only two halves per pie. Separate pies with /.");
+      if (!next || !(toppingName(next) || Object.hasOwn(specialtyCodes, next) || whiteWords.has(next) || next === "plain")) {
+        order.problems.push("Add a topping or pie style after each half.");
+      }
       pie();
       portion = portion === "whole" ? "left" : "right";
       return;
     }
-    if (word in pieHeads) {
+    if (item?.type === "pie" && (word === "plain" || word === "pl")) {
+      if (portion !== "whole") halfStyle(item, { base: "red" });
+      else if (item.toppings.length || item.specialty || item.base === "white") {
+        order.problems.push("Use / before a separate plain pie.");
+      }
+      return;
+    }
+    if (Object.hasOwn(pieHeads, word)) {
       start(newPie(pieHeads[word]));
       return;
     }
@@ -353,11 +450,11 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
       start({ type: "slice", quantity: 1, toppings: [], notes: [] });
       return;
     }
-    if (word in simpleHeads) {
+    if (Object.hasOwn(simpleHeads, word)) {
       start({ type: "simple", quantity: 1, itemId: simpleHeads[word], notes: [] });
       return;
     }
-    if (item?.type === "simple" && item.itemId === "two-liter" && word in sodaFlavours) {
+    if (item?.type === "simple" && item.itemId === "two-liter" && Object.hasOwn(sodaFlavours, word)) {
       item.detail = word === "diet" && next === "coke" ? sodaFlavours.diet : (item.detail ?? sodaFlavours[word]);
       return;
     }
@@ -367,14 +464,16 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
       else halfStyle(target, { base: "white" });
       return;
     }
-    if (word in specialtyCodes) {
+    if (Object.hasOwn(specialtyCodes, word)) {
       const code = specialtyCodes[word];
       const target = pie();
+      const existing = portion === "whole" ? target.specialty : target[portion]?.specialty;
+      if (existing) order.problems.push("Use / between pies or mark each half with 1/2.");
       if (portion === "whole") {
         target.specialty = code.id;
         target.base = code.base ?? specialtyPies.find((entry) => entry.id === code.id)!.base;
       } else {
-        halfStyle(target, { specialty: code.id });
+        halfStyle(target, { specialty: code.id, base: code.base ?? specialtyPies.find((entry) => entry.id === code.id)!.base });
       }
       return;
     }
@@ -399,20 +498,32 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
       target.seasoning = word[1] === "y";
       return;
     }
-    if (word in optionCodes) {
+    if (Object.hasOwn(optionCodes, word)) {
       pie().options.push(optionCodes[word]);
       return;
     }
-    if (/^[a-z][a-z'.-]*$/i.test(original)) {
-      if (word.length > 1 || order.nameParts.length > 0) order.nameParts.push(capitalise(original));
+    if (/^[btco]\d+$/i.test(original)) {
+      order.problems.push("Check the table code. Use B, C, T or O followed by 1 through 4.");
       return;
     }
+    if (checkWords.has(word)) {
+      order.problems.push("Check “" + original + "”. Use a topping code or type “for” before a name.");
+      return;
+    }
+    if (/^[\p{L}][\p{L}\p{M}\d'’.-]*$/iu.test(original)) {
+      order.nameParts.push(capitalise(original));
+      return;
+    }
+    order.problems.push("Check “" + original + "”. Put special requests in parentheses.");
     line.warnings.push(`Not sure what "${original}" means`);
   });
 
   const pies = line.items.filter((entry): entry is PieItem => entry.type === "pie");
   const hasPieDetails = pieOptions.length + pieNotes.length + without.length > 0 || noGarlic || noSeasoning;
-  if (pies.length === 0 && hasPieDetails && line.items.length === 0) pies.push(pie());
+  if (pies.length === 0 && hasPieDetails && line.items.length === 0) {
+    order.problems.push("Put each request on the same line as its pie.");
+  }
+  if (line.items.length > 1 && hasPieDetails) order.problems.push("Use / between items so each request goes on the right one.");
   const last = pies[pies.length - 1];
   if (last) {
     last.options.push(...pieOptions);
@@ -424,6 +535,18 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
     line.items[line.items.length - 1].notes.push(...pieNotes);
   }
 
+  for (const entry of pies) {
+    if (new Set(entry.toppings.map((topping) => topping.name)).size < entry.toppings.length) {
+      order.problems.push("A topping appears twice. Choose whole or half, or put a special request in parentheses.");
+    }
+    if (entry.specialty && (entry.left || entry.right)) order.problems.push("Mark each pie style with 1/2.");
+    if (entry.options.includes("No cheese") && entry.toppings.some((t) => t.name === "Extra Cheese")) {
+      order.problems.push("Choose no cheese or extra cheese.");
+    }
+    if (entry.base === "red" && entry.options.some((option) => ["Extra garlic", "Extra ricotta", "Extra seasoning"].includes(option))) {
+      order.problems.push("Use g or ric for a topping on a red pie. Check any other extras.");
+    }
+  }
   for (const entry of line.items) {
     if (priceItem(entry).unsure) line.warnings.push("Check the price of this one");
   }
@@ -438,7 +561,7 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
  */
 export function entryLines(text: string): string {
   return text
-    .replace(/(\d)\/(?=\d)/g, "$1\u0000")
+    .replace(/(?<!\d)1\s*\/\s*([24])(?!\d)/g, "1\u0000$1")
     .split(/\r?\n|\s*\/\s*/)
     .map((line) => line.replace(/\u0000/g, "/").trim())
     .filter((line) => line !== "")
@@ -447,8 +570,8 @@ export function entryLines(text: string): string {
 
 /** Reads an order typed in shorthand, one item per line. */
 export function parseOrder(text: string): ParsedOrder {
-  const order: OrderLevel = { nameParts: [], paid: false, online: false, toGo: false, here: false };
-  const lines = text
+  const order: OrderLevel = { problems: [], nameParts: [], paid: false, online: false, toGo: false, here: false };
+  const lines = entryLines(text)
     .split(/\r?\n/)
     .filter((line) => line.trim() !== "")
     .map((line) => parseLine(line, order));
@@ -461,6 +584,9 @@ export function parseOrder(text: string): ParsedOrder {
     lines,
     items,
     time: order.time,
+    timeToken: order.timeToken,
+    phone: order.phone,
+    problems: [...new Set(order.problems)],
     name: order.nameParts.length > 0 ? order.nameParts.join(" ") : undefined,
     table: order.table,
     amountTyped: order.amountTyped,
@@ -470,6 +596,33 @@ export function parseOrder(text: string): ParsedOrder {
     here: order.here,
     price: { amount, unsure },
   };
+}
+
+/**
+ * Change only the typed minute. A matching number could be a quantity, part
+ * of a phone number, a cut count or a dollar amount. Only accept a match if
+ * removing it actually clears the time.
+ */
+export function replacePickupTime(raw: string, minutes: number | null): string {
+  const { timeToken, problems, name } = parseOrder(raw);
+  const replacement = minutes === null ? "" : minutes >= 11 * 60 && minutes < 23 * 60 ? formatTime(minutes) : formatClock(minutes);
+  if (problems.length) return raw;
+  if (!timeToken) return (raw.trimEnd() + " " + replacement).trim();
+  for (const match of raw.matchAll(new RegExp(timeToken.replace(" ", "\\s+"), "g"))) {
+    const before = raw.slice(0, match.index);
+    const after = raw.slice(match.index + match[0].length);
+    const candidate = parseOrder(before + " " + after);
+    if (candidate.time !== undefined || candidate.problems.length) continue;
+    if (replacement) return before + replacement + after;
+    const rest = after.replace(/^[ \t]+/, "");
+    if (candidate.name !== name) {
+      // "P 615 Tom White" would otherwise become a white pie with tomato.
+      const protectedName = (before + "for " + rest).trim();
+      return parseOrder(protectedName).name === name ? protectedName : raw;
+    }
+    return (before + rest).trim();
+  }
+  return raw;
 }
 
 const codeForTopping = Object.fromEntries(Object.entries(toppingCodes).map(([code, name]) => [name, code]));
@@ -515,6 +668,8 @@ function pieShorthand(pie: PieItem): string {
     [pie.left, pie.right].some(
       (style) => style?.base === "white" || specialtyPies.find((entry) => entry.id === style?.specialty)?.base === "white",
     );
+  if (!anyWhite && pie.garlic === false) words.push("no g");
+  if (!anyWhite && pie.seasoning !== undefined) words.push(pie.seasoning ? "s" : "no s");
   if (anyWhite) words.push(`${pie.garlic === false ? "n" : "y"}${pie.seasoning === false ? "n" : "y"}`);
 
   words.push(...pie.options.map((option) => codeForOption[option] ?? option.toLowerCase()));

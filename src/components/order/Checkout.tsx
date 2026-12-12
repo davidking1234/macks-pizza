@@ -6,17 +6,20 @@
  * restaurant, which have no time to choose and may be paid for later.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiProblem, problemMessage } from "@/lib/api";
 import { cartItems, cartPies, cartTotal, newOrderKey, tipAmount, type CartLine, type TipChoice } from "@/lib/cart";
-import type { PickupTimes, PlacedOrder } from "@/lib/customer-api";
-import { formatClock, formatDay } from "@/lib/time";
+import type { PlacedOrder } from "@/lib/customer-api";
+import { formatDay } from "@/lib/time";
 import { tableName } from "@/lib/tables";
 import { tableKey } from "./table-key";
 import { site } from "@/data/site";
 import CardForm, { canPayByCard, type CardHandle } from "./CardForm";
 import CartLines, { cartProblem } from "./CartLines";
 import type { OrderWhere, Shop } from "./OrderApp";
+import { pickupWindowLabel, usePickupTimes } from "./PickupEstimate";
+import { checkoutKey, rememberCheckout, withCheckout } from "./cart-store";
+import type { recoverCheckout } from "@/server/orders";
 import PickupPicker, { chosenDay } from "./PickupPicker";
 import TipPicker from "./TipPicker";
 import { Button, Field, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle } from "./ui";
@@ -41,14 +44,12 @@ interface Props {
   onBack: () => void;
   /** The order went through. */
   onPlaced: (placed: PlacedOrder) => void;
-  /** The server says this order was already placed (a retry after a dropped connection). */
-  onAlreadyPlaced: (code: string) => void;
 }
 
 const emailLooksRight = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
 const phoneDigits = (phone: string) => phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 
-export default function Checkout({ where, shop, lines, form, onForm, onLines, onEdit, onBack, onPlaced, onAlreadyPlaced }: Props) {
+export default function Checkout({ where, shop, lines, form, onForm, onLines, onEdit, onBack, onPlaced }: Props) {
   const pickup = where.kind === "pickup";
   const mode = pickup ? "pickup" : "inPerson";
   const payNow = shop.payOnPhone;
@@ -57,16 +58,17 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
   const tip = payNow ? tipAmount(form.tip, subtotal) : { cents: 0 };
   const total = subtotal + tip.cents;
 
-  const [times, setTimes] = useState<PickupTimes | null>(null);
-  const [timesProblem, setTimesProblem] = useState("");
   const [timesRound, setTimesRound] = useState(0);
+  const picker = useRef<HTMLDivElement>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [checkRound, setCheckRound] = useState(0);
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
+  const [timeNotice, setTimeNotice] = useState("");
   const [placed, setPlaced] = useState(false);
   const [problem, setProblem] = useState("");
   const card = useRef<CardHandle>(null);
-  /** The key for this attempt, kept for a retry of exactly the same order. */
-  const attempt = useRef<{ key: string; order: string } | null>(null);
+  const checkout = useRef<HTMLFormElement>(null);
 
   // Next.js keeps this page, hidden, after the customer moves on to the
   // confirmation. Forget the finished order so coming back starts afresh.
@@ -78,25 +80,49 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
     };
   }, []);
 
-  // Ask which times have room whenever the number of pies changes.
-  useEffect(() => {
-    if (!pickup) return;
-    let current = true;
-    api<PickupTimes>(`/api/order/times?pies=${Math.max(pies, 1)}`)
-      .then((data) => {
-        if (!current) return;
-        setTimes(data);
-        setTimesProblem("");
-      })
-      .catch((error) => {
-        if (current) setTimesProblem(problemMessage(error));
-      });
-    return () => {
-      current = false;
-    };
-  }, [pickup, pies, timesRound]);
+  function confirm(result: PlacedOrder) {
+    if (!result?.code || !result.token) throw new Error("We couldn’t confirm your order.");
+    setPlaced(true);
+    onPlaced(result);
+    rememberCheckout(where.kind, null);
+  }
 
-  const day = times ? chosenDay(times, form.date) : undefined;
+  const showReceipt = useEffectEvent(confirm);
+  useEffect(() => {
+    const key = checkoutKey(where.kind);
+    let active = true;
+    if (key) {
+      api<Awaited<ReturnType<typeof recoverCheckout>>>("/api/order/recover", { idempotencyKey: key }, undefined, AbortSignal.timeout(12_000))
+        .then((result) => {
+          if (!active || checkoutKey(where.kind) !== key) return;
+          if (result.state === "placed") showReceipt(result.order);
+          else {
+            setUncertain(result.state !== "missing");
+            setProblem(result.state === "missing" ? "No order found yet. You can try again with this cart." : "");
+          }
+        })
+        .catch(() => {
+          if (active) setUncertain(true);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [where.kind, checkRound]);
+
+  const available = usePickupTimes(pickup ? pies : null, timesRound, (updated) => {
+    // Only the customer can replace a chosen window. If it reopens later, they still choose it explicitly.
+    if (form.block === undefined || sending || uncertain) return;
+    if (updated.days.find((day) => day.date === form.date)?.blocks.includes(form.block)) return;
+    onForm({ ...form, block: undefined });
+    setTimeNotice("That pickup time is no longer available. Please choose another time.");
+  });
+  const times = available?.times;
+  const timesProblem = available?.problem;
+  // An unresolved payment may be holding the final spot in the selected
+  // window. Preserve that original request so the server can look it up.
+  const recovering = uncertain && form.date !== undefined && form.block !== undefined;
+  const day = recovering ? { date: form.date!, blocks: [form.block!] } : times ? chosenDay(times, form.date) : undefined;
   // A time only counts for the day it was chosen on: if that day fills up and
   // another is shown instead, the customer chooses again.
   const block = day && form.date === day.date && form.block !== undefined && day.blocks.includes(form.block) ? form.block : undefined;
@@ -104,7 +130,7 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
   const itemsProblem = cartProblem(lines, mode, shop.soldOut, shop.maxPies);
   const problems = {
     name: form.name.trim() === "" ? "Please enter a name for the order." : undefined,
-    phone: pickup && phoneDigits(form.phone).length !== 10 ? "Please enter a 10 digit phone number." : undefined,
+    phone: pickup && phoneDigits(form.phone).length !== 10 ? "Please enter a 10-digit phone number." : undefined,
     email:
       (pickup || (payNow && form.email.trim() !== "")) && !emailLooksRight(form.email) ? "Please enter a valid email address." : undefined,
     time: pickup && (!day || block === undefined) ? "Please choose a pickup time." : undefined,
@@ -118,7 +144,11 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
     setTried(true);
     if (sending || placed) return;
     setProblem("");
-    if (firstProblem) return;
+    if (firstProblem) {
+      if (firstProblem === problems.time) picker.current?.scrollIntoView({ block: "center" });
+      else requestAnimationFrame(() => checkout.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      return;
+    }
     setSending(true);
     try {
       let sourceId: string | undefined;
@@ -144,32 +174,36 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
             tipCents: tip.cents,
             pay: payNow ? "card" : "later",
           };
-      // One key per attempt. The same order sent again after a dropped
-      // connection keeps its key, so it can never be placed or charged twice.
-      const order = JSON.stringify(details);
-      if (attempt.current?.order !== order) attempt.current = { key: newOrderKey(), order };
-
-      const result = await api<PlacedOrder>(pickup ? "/api/order" : "/api/table/order", {
-        ...details,
-        sourceId,
-        idempotencyKey: attempt.current.key,
+      await withCheckout(where.kind, lines, async () => {
+        const previous = checkoutKey(where.kind);
+        const key = previous ?? newOrderKey();
+        rememberCheckout(where.kind, key);
+        try {
+          const result = await api<PlacedOrder>(pickup ? "/api/order" : "/api/table/order", {
+            ...details,
+            expectedTotalCents: total,
+            sourceId,
+            idempotencyKey: key,
+          }, undefined, AbortSignal.timeout(90_000));
+          confirm(result);
+        } catch (error) {
+          // A request can reach the kitchen even when its response is lost.
+          // A validation error on a retry says nothing about the earlier attempt.
+          const refused = error instanceof ApiProblem && [400, 402, 403, 409, 429].includes(error.status) && !error.data.wait;
+          if (refused && (!previous || error.status === 402)) {
+            rememberCheckout(where.kind, null);
+            setUncertain(false);
+          } else setUncertain(true);
+          throw error;
+        }
       });
-      setPlaced(true);
-      onPlaced(result);
     } catch (error) {
-      if (error instanceof ApiProblem && error.status === 409 && typeof error.data.code === "string") {
-        setPlaced(true);
-        onAlreadyPlaced(error.data.code);
-        return;
-      }
-      // A dropped connection or a fault on our side may have reached the
-      // kitchen, so the key is kept. Anything else was refused: start afresh.
-      // "wait" means the same order is being placed by an earlier press right now.
-      const unsure = error instanceof ApiProblem && (error.status === 0 || error.status >= 500 || error.data.wait === true);
-      if (!unsure) attempt.current = null;
       if (error instanceof ApiProblem && error.data.refreshTimes) {
         // The time filled up: fetch the times again, and keep the reason on screen while they choose another.
+        onForm({ ...form, block: undefined });
+        setTimeNotice(problemMessage(error));
         setTimesRound((round) => round + 1);
+        picker.current?.scrollIntoView({ block: "center" });
         setTried(false);
       }
       setProblem(problemMessage(error));
@@ -205,20 +239,21 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
   return (
     <OrderPage narrow>
       <form
+        ref={checkout}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void place();
         }}
       >
-        <Button look="quiet" className="-ml-3 px-3" onClick={onBack}>
+        <Button look="quiet" className="-ml-3 px-3" disabled={sending} onClick={onBack}>
           <span aria-hidden>&larr;</span> Back to the menu
         </Button>
         <PageTitle>Checkout</PageTitle>
         {where.kind === "dineIn" && <p className="mt-2 text-xl">Ordering for {tableName(where.table)}. Your order goes straight to the kitchen.</p>}
         {where.kind === "walkIn" && <p className="mt-2 text-xl">Ordering at the counter, for takeout.</p>}
 
-        <div className="mt-6 space-y-5">
+        <fieldset className="mt-6 min-w-0 space-y-5" disabled={sending}>
           <Panel>
             <PanelTitle>Your order</PanelTitle>
             <div className="mt-3">
@@ -232,8 +267,11 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
           {pickup && (
             <Panel>
               <PanelTitle>Pickup time</PanelTitle>
-              <div className="mt-3">
-                {timesProblem && !times ? (
+              <div ref={picker} className="mt-3">
+                {timeNotice && <Notice tone="warning" className="mb-3">{timeNotice}</Notice>}
+                {recovering ? (
+                  <Notice>Checking the original pickup window. Confirm this order before choosing a different time.</Notice>
+                ) : timesProblem && !times ? (
                   <Notice tone="problem">
                     {timesProblem}{" "}
                     <button type="button" className="cursor-pointer underline" onClick={() => setTimesRound((round) => round + 1)}>
@@ -243,7 +281,16 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
                 ) : !times ? (
                   <p className="min-h-40 italic text-charcoal/70">Finding the times with room…</p>
                 ) : (
-                  <PickupPicker times={times} date={form.date} block={block} onChange={(date, next) => onForm({ ...form, date, block: next })} />
+                  <PickupPicker
+                    times={times}
+                    date={form.date}
+                    block={block}
+                    onChange={(date, next) => {
+                      onForm({ ...form, date, block: next });
+                      setProblem("");
+                      setTimeNotice("");
+                    }}
+                  />
                 )}
                 {tried && times && problems.time && day && <p className="mt-2 text-base text-danger">{problems.time}</p>}
               </div>
@@ -332,18 +379,27 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
             </dl>
             <p className="mt-1 text-base text-charcoal/75">Prices include sales tax.</p>
             {pickup && day && block !== undefined && (
-              <p className="mt-3">
-                Pickup {formatDay(day.date)}, around {formatClock(block)}, at {site.address.street}.
-              </p>
+              <div className="mt-3 rounded-md bg-sand px-3 py-2 text-navy">
+                <p className="font-bold">Pickup · {pickupWindowLabel(block, day)}</p>
+                <p className="text-base">{formatDay(day.date)} · {site.address.street}</p>
+              </div>
             )}
             {shownProblem && (
               <Notice tone="problem" className="mt-4">
                 {shownProblem}
               </Notice>
             )}
+            {uncertain && (
+              <Notice tone="warning" className="mt-4">
+                <p>We haven’t confirmed your last order. Check its status before ordering again, or call <a href={site.phone.href} className="underline">{site.phone.display}</a>.</p>
+                <Button className="mt-2" look="secondary" onClick={() => setCheckRound((round) => round + 1)}>Check order status</Button>
+              </Notice>
+            )}
             <Button type="submit" className="mt-4 w-full text-xl" disabled={sending || cannotPay} aria-busy={sending}>
               {sending ? (
                 "Sending your order…"
+              ) : uncertain ? (
+                payNow ? <>Retry payment · <Money cents={total} /></> : "Retry this order"
               ) : payNow ? (
                 <>
                   Place order and pay <Money cents={total} />
@@ -353,7 +409,7 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
               )}
             </Button>
           </Panel>
-        </div>
+        </fieldset>
       </form>
     </OrderPage>
   );

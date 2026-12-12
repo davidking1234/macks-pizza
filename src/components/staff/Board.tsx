@@ -6,13 +6,14 @@
  * every few seconds, so a stamp on one tablet shows up on the others.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, problemMessage } from "@/lib/api";
-import { blockOf, boardBlocks, boardCounts, orderFinished, type BoardDay, type BoardItem, type BoardOrder } from "@/lib/board";
-import type { PieStage } from "@/lib/order";
-import { formatTime } from "@/lib/pickup-times";
+import { cardDifference, blockOf, boardBlocks, boardCounts, orderFinished, type BoardDay, type BoardItem, type BoardOrder } from "@/lib/board";
+import { pieCount, type PieStage } from "@/lib/order";
+import { formatTime, pickupNumber } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
-import { entryLines, parseOrder } from "@/lib/shorthand";
+import { staffQuote } from "@/lib/staff-schedule";
+import QuickEntry from "./QuickEntry";
 import { addDays, formatClock, formatDay } from "@/lib/time";
 import OrderDrawer from "./OrderDrawer";
 import { keepSeen, lastSeen } from "./seen";
@@ -49,7 +50,7 @@ function chime(context: AudioContext) {
 const speaker: { on: boolean; context: AudioContext | null } = { on: false, context: null };
 
 export default function Board() {
-  const { reload } = useStaff();
+  const { reload, can } = useStaff();
   // Coming back to the board shows today as it was a moment ago, while a fresh look is on its way.
   const [day, setDay] = useState<BoardDay | null>(() => lastSeen<BoardDay>("board"));
   /** The day being looked at. Null follows today. */
@@ -62,9 +63,12 @@ export default function Board() {
   const [sound, setSound] = useState(() => speaker.on);
   const [openOrder, setOpenOrder] = useState<string | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
-  const [text, setText] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [entryProblem, setEntryProblem] = useState("");
+  const [stale, setStale] = useState(true);
+  const [connected, setConnected] = useState(false);
+  const [busyItems, setBusyItems] = useState<Set<string>>(new Set());
+  const loading = useRef<AbortController | null>(null);
+  const lastDay = useRef(date);
+  const lastSync = useRef(0);
 
   const dayRef = useRef<BoardDay | null>(day);
   const known = useRef<Set<string> | null>(null);
@@ -73,13 +77,25 @@ export default function Board() {
 
   const load = useCallback(
     async (force = false) => {
+      if (lastDay.current !== date || (!force && loading.current)) return;
+      loading.current?.abort();
+      const controller = new AbortController();
+      loading.current = controller;
       const current = dayRef.current;
       const params = new URLSearchParams();
       if (date) params.set("date", date);
-      if (!force && current && (!date || current.date === date)) params.set("v", String(current.version));
+      if (!force && current && (!date || current.date === date)) {
+        params.set("v", String(current.version));
+        params.set("seenDate", current.date);
+        params.set("settings", current.settingsVersion);
+      }
       try {
-        const data = await api<BoardDay | { same: true; now: BoardDay["now"] }>(`/api/staff/board?${params}`);
-        setProblem("");
+        const data = await api<BoardDay | { same: true; now: BoardDay["now"] }>(`/api/staff/board?${params}`, undefined, undefined,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]));
+        if (controller.signal.aborted) return;
+        lastSync.current = Date.now();
+        setConnected(true);
+        setStale(false);
         if ("same" in data) {
           if (current && (current.now.minutes !== data.now.minutes || current.now.date !== data.now.date)) {
             // Midnight, or the practice clock was moved to another day.
@@ -107,30 +123,43 @@ export default function Board() {
         dayRef.current = data;
         setDay(data);
       } catch (error) {
+        if (controller.signal.aborted) return;
+        setStale(true);
         const status = (error as { status?: number }).status;
         if (status === 401) reload();
-        else setProblem(problemMessage(error));
+      } finally {
+        if (loading.current === controller) loading.current = null;
       }
     },
     [date, reload],
   );
 
   useEffect(() => {
+    lastDay.current = date;
     known.current = null;
     const first = window.setTimeout(() => void load(true), 0);
     const timer = window.setInterval(() => {
+      if (Date.now() - lastSync.current > 12000) setStale(true);
       if (!document.hidden) void load();
     }, POLL_MS);
     const wake = () => {
-      if (!document.hidden) void load();
+      if (Date.now() - lastSync.current > 12000) setStale(true);
+      if (!document.hidden) void load(true);
     };
+    const disconnected = () => setStale(true);
+    window.addEventListener("offline", disconnected);
+    window.addEventListener("online", wake);
     document.addEventListener("visibilitychange", wake);
     return () => {
+      loading.current?.abort();
+      loading.current = null;
+      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("online", wake);
       window.clearTimeout(first);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [load]);
+  }, [load, date]);
 
   useEffect(() => {
     if (day && day.date === day.now.date) keepSeen("board", day);
@@ -138,6 +167,23 @@ export default function Board() {
 
   const blocks = useMemo(() => (day ? boardBlocks(day, { hideDone }) : []), [day, hideDone]);
   const counts = useMemo(() => (day ? boardCounts(day) : { waiting: 0, inOven: 0, out: 0 }), [day]);
+  const entries = useMemo(() => day ? [
+    ...day.held, ...day.orders.filter(order => order.status === "open" || order.status === "done")
+      .map(order => ({ kind: order.kind, time: order.time, pies: pieCount(order.items.map(item => item.item)) })),
+  ] : [], [day]);
+  const sharedNumbers = useMemo(() => {
+    const seen = new Set<number>();
+    const shared = new Set<number>();
+    for (const order of entries) {
+      if (order.kind !== "pickup") continue;
+      if (seen.has(order.time)) shared.add(order.time);
+      seen.add(order.time);
+    }
+    return shared;
+  }, [entries]);
+  const next = day && staffQuote(day, entries, "pickup", 1).time;
+  const changingDate = !!day && day.date !== (date ?? day.now.date);
+  const readOnly = stale || changingDate;
   const isToday = day ? day.date === day.now.date : true;
   const nowBlock = day && isToday ? blockOf(day.now.minutes) : -1;
 
@@ -187,26 +233,17 @@ export default function Board() {
     }
   }
 
-  /** Shows a change at once, then tells the server. */
   async function stamp(item: BoardItem, stage: PieStage) {
-    const current = dayRef.current;
-    if (current) {
-      const next = {
-        ...current,
-        orders: current.orders.map((order) => ({
-          ...order,
-          items: order.items.map((entry) => (entry.id === item.id ? { ...entry, stage } : entry)),
-        })),
-      };
-      dayRef.current = next;
-      setDay(next);
-    }
+    if (readOnly || busyItems.has(item.id)) return;
+    setBusyItems(before => new Set(before).add(item.id));
     try {
-      await api(`/api/staff/items/${item.id}`, { stage });
+      await api(`/api/staff/items/${item.id}`, { stage, expected: item.stage }, undefined, AbortSignal.timeout(10000));
     } catch (error) {
-      setProblem(problemMessage(error));
+      setProblem(`Check ${item.text} before tapping again. ${problemMessage(error)}`);
+    } finally {
+      await load(true);
+      setBusyItems(before => { const next = new Set(before); next.delete(item.id); return next; });
     }
-    void load(true);
   }
 
   async function toggleBlock(block: number, closed: boolean) {
@@ -227,27 +264,6 @@ export default function Board() {
       setProblem(problemMessage(error));
     }
     void load(true);
-  }
-
-  const preview = useMemo(() => {
-    if (text.trim() === "") return null;
-    return parseOrder(entryLines(text));
-  }, [text]);
-
-  async function add(event: FormEvent) {
-    event.preventDefault();
-    if (!day || !preview || preview.items.length === 0) return;
-    setAdding(true);
-    setEntryProblem("");
-    try {
-      await api("/api/staff/orders", { text, date: day.date });
-      setText("");
-      await load(true);
-    } catch (error) {
-      setEntryProblem(problemMessage(error));
-    } finally {
-      setAdding(false);
-    }
   }
 
   const remaining = day?.window
@@ -297,7 +313,10 @@ export default function Board() {
             )}
           </>
         )}
-        <span style={{ flex: 1 }} />
+        <span className="wait-quote">
+          {day && !readOnly && isToday && (next != null ? <>1 pie <b>#{pickupNumber(next)} · {formatClock(next)}</b> · ~{next - day.now.minutes} min</> : "No pickup times left")}
+        </span>
+        {day && can("manager") && <button type="button" onClick={() => window.print()}>Print open orders</button>}
         {isToday && (
           <button type="button" onClick={jumpToNow}>
             Jump to now
@@ -314,18 +333,25 @@ export default function Board() {
           {sound ? "Turn sound off" : "Turn sound on"}
         </button>
         {day?.window && remaining.length > 0 && (
-          <button type="button" className={allPaused ? "btn danger" : undefined} onClick={() => pauseOnline(!allPaused)}>
+          <button type="button" className={allPaused ? "btn danger" : undefined} disabled={readOnly} onClick={() => pauseOnline(!allPaused)}>
             {allPaused ? "Online orders paused: turn back on" : "Pause online orders"}
           </button>
         )}
       </div>
 
-      {problem && (
+      {stale && day && (
         <div className="notice bad" role="alert">
-          {problem} The board will keep trying.
+          {connected ? `Updates stopped. Last board at ${formatClock(day.now.minutes)}. Keep this open. Use paper and check online orders on another connection.` : "Checking the last board. Wait for a fresh copy before taking orders."}
+          {" "}Reconnecting…
         </div>
       )}
-      {day && !day.window && <div className="notice">The restaurant is closed on this day, so online ordering is off. Staff can still add orders.</div>}
+      {stale && !day && <div className="notice" role="status">Connecting to the kitchen… If the board won’t load, check the internet and use paper.</div>}
+      {problem && (
+        <div className="notice bad" role="alert">
+          {problem} <button className="btn" onClick={() => setProblem("")}>Dismiss</button>
+        </div>
+      )}
+      {day && !day.window && <div className="notice">Closed on this day. Check the hours or choose another day.</div>}
       {day && day.window && !day.onlineOrdering && <div className="notice">Online ordering is switched off in Settings.</div>}
 
       <div className={`board ${layout}`} ref={boardRef}>
@@ -336,14 +362,6 @@ export default function Board() {
             blocks.map((block) => {
               const closed = day.closedBlocks.includes(block.start);
               const inWindow = day.window !== null && block.start >= day.window.firstBlock && block.start <= day.window.lastBlock;
-              // Pickup numbers held by more than one order: the counter asks those customers for their name too.
-              const seen = new Set<number>();
-              const sharedNumbers = new Set<number>();
-              for (const order of block.orders) {
-                if (order.kind !== "pickup") continue;
-                if (seen.has(order.time)) sharedNumbers.add(order.time);
-                seen.add(order.time);
-              }
               const classes = ["block", block.start === nowBlock ? "is-now" : "", block.start > nowBlock ? "after-now" : "", block.orders.length === 0 ? "empty" : ""];
               return (
                 <section key={block.start} className={classes.filter(Boolean).join(" ")} aria-label={`${formatTime(block.start)} block`}>
@@ -358,7 +376,7 @@ export default function Board() {
                         type="button"
                         className={`online-toggle${closed ? " closed" : ""}`}
                         aria-pressed={!closed}
-                        title={closed ? "Online customers cannot choose this time. Tap to open it." : "Online customers can choose this time. Tap to close it."}
+                        disabled={readOnly} title={closed ? "Online customers cannot choose this time. Tap to open it." : "Online customers can choose this time. Tap to close it."}
                         onClick={() => toggleBlock(block.start, !closed)}
                       >
                         Online
@@ -366,7 +384,7 @@ export default function Board() {
                     )}
                   </div>
                   {block.orders.map((order) => (
-                    <OrderCard key={order.id} order={order} shared={order.kind === "pickup" && sharedNumbers.has(order.time)} fresh={fresh.has(order.id)} onStamp={stamp} onOpen={() => setOpenOrder(order.id)} />
+                    <OrderCard key={order.id} order={order} shared={order.kind === "pickup" && sharedNumbers.has(order.time)} fresh={fresh.has(order.id)} busyItems={busyItems} readOnly={readOnly} onStamp={stamp} onOpen={() => { if (!readOnly) setOpenOrder(order.id); }} />
                   ))}
                 </section>
               );
@@ -374,48 +392,23 @@ export default function Board() {
         </div>
       </div>
 
-      <form className="entry" onSubmit={add} autoComplete="off">
-        <div className="entry-row">
-          <input
-            type="text"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            aria-label="Type an order in shorthand"
-            placeholder="Type an order:  P ½ pep 643 Jones   or   Mp ga b2   (use  /  between pies)"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-          <button type="submit" disabled={adding || !preview || preview.items.length === 0}>
-            {adding ? "Adding…" : "Add"}
-          </button>
-        </div>
-        <div className="preview" aria-live="polite">
-          {entryProblem ? (
-            <span className="warn">{entryProblem}</span>
-          ) : preview && preview.items.length > 0 ? (
-            <>
-              <b>
-                {preview.table ? `Table ${preview.table.toUpperCase()}` : preview.time !== undefined ? `Pickup ${formatTime(preview.time)}` : "Walk-in, 10 minutes from now"}
-                {preview.name ? `, ${preview.name}` : ""}
-              </b>
-              {" · "}
-              {preview.items.length} {preview.items.length === 1 ? "item" : "items"} · <b>{formatMoney(preview.amountTyped ?? preview.price.amount)}</b>
-              {preview.paid && " · paid"}
-              {preview.price.unsure && preview.amountTyped === undefined && <span className="warn"> · check the price</span>}
-            </>
-          ) : preview ? (
-            <span className="warn">Nothing to add yet. Start with P, Mp, Gf, Salad…</span>
-          ) : (
-            <>
-              Try: <b>P 1/2 pep / P ws 650 Kelly</b> &nbsp;·&nbsp; <b>Mp tc wd c3</b> &nbsp;·&nbsp; <b>Gf pep lt chz</b>
-            </>
-          )}
-        </div>
-      </form>
+      {day && <QuickEntry day={day} entries={entries} stale={readOnly} refresh={() => load(true)} />}
+
+      {day && can("manager") && <section className="paper-orders">
+        <h1>Mack’s · {formatDay(day.date)} {day.practice && "· PRACTICE"}</h1>
+        <p>Open orders as of {formatDay(day.now.date)} at {formatClock(day.now.minutes)} {stale && "· UPDATES STOPPED"}</p>
+        <p>{counts.waiting} waiting · {counts.inOven} in oven · Verify names, payments and sides at handoff. Record new calls separately.</p>
+        {day.orders.filter(order => order.status === "open").map(order => (
+          <article key={order.id}>
+            <b>{formatClock(order.time)} · {order.table ?? order.name} {order.table && order.name} · {cardDifference(order) ? "CHECK BALANCE" : order.paid ? "PAID" : formatMoney(order.total)} · □ Handed over</b>
+            {order.items.map(line => <div key={line.id}>{line.text} {line.pies > 0 ? ` · ${line.stage === "waiting" ? "□" : "✓"} IN   ${line.stage === "out" ? "✓" : "□"} OUT` : "□ Packed"}</div>)}
+          </article>
+        ))}
+      </section>}
 
       {openOrder && (
         <OrderDrawer
+          readOnly={readOnly}
           orderId={openOrder}
           onClose={() => setOpenOrder(null)}
           onChanged={() => void load(true)}
@@ -429,13 +422,15 @@ function OrderCard({
   order,
   shared,
   fresh,
-  onStamp,
+  readOnly, busyItems, onStamp,
   onOpen,
 }: {
   order: BoardOrder;
   /** Another pickup order has the same pickup number. */
   shared: boolean;
   fresh: boolean;
+  readOnly: boolean;
+  busyItems: Set<string>;
   onStamp: (item: BoardItem, stage: PieStage) => void;
   onOpen: () => void;
 }) {
@@ -454,6 +449,7 @@ function OrderCard({
               <button
                 type="button"
                 className={`stamp in${item.stage !== "waiting" ? " on" : ""}`}
+                disabled={readOnly || busyItems.has(item.id)}
                 aria-pressed={item.stage !== "waiting"}
                 aria-label={`${item.text}: in the oven`}
                 onClick={() => onStamp(item, item.stage === "waiting" ? "in" : item.stage === "in" ? "waiting" : "in")}
@@ -463,6 +459,7 @@ function OrderCard({
               <button
                 type="button"
                 className={`stamp out${item.stage === "out" ? " on" : ""}`}
+                disabled={readOnly || busyItems.has(item.id)}
                 aria-pressed={item.stage === "out"}
                 aria-label={`${item.text}: out of the oven`}
                 onClick={() => onStamp(item, item.stage === "out" ? "in" : "out")}
@@ -473,7 +470,7 @@ function OrderCard({
           )}
         </div>
       ))}
-      <button type="button" className="meta" onClick={onOpen} aria-label={`Open order ${formatTime(order.time)} ${order.name ?? order.table ?? ""}`}>
+      <button type="button" disabled={readOnly} className="meta" onClick={onOpen} aria-label={`Open order ${formatTime(order.time)} ${order.name ?? order.table ?? ""}`}>
         <span className="when">{formatTime(order.time)}</span>
         {order.table && order.table !== "counter" && <span className="chip table">{order.table.toUpperCase()}</span>}
         {who && <span className="who">{who}</span>}
@@ -483,9 +480,11 @@ function OrderCard({
           </span>
         )}
         {order.source === "online" && <span className="chip ol">OL</span>}
-        {order.paid ? <span className="chip paid">PAID</span> : <span className="chip due">{formatMoney(order.total)}</span>}
+        {order.status === "open" && order.changedAfterStart && <span className="chip check">CHANGED AFTER IN</span>}
+        {cardDifference(order) ? <span className="chip check">CHECK BALANCE</span> : order.paid ? <span className="chip paid">PAID</span> : <span className="chip due">{formatMoney(order.total)}</span>}
         {order.toGo && order.kind !== "pickup" && <span className="chip togo">TO GO</span>}
         {order.priceUnsure && <span className="chip check">CHECK PRICE</span>}
+        {finished && order.status !== "done" && <span className="chip togo">PIES OUT</span>}
         {order.status === "done" && <span className="chip togo">DONE</span>}
         <span className="more">Edit order</span>
       </button>

@@ -15,7 +15,7 @@ database, and play out a night at Mack's:
 
 Run them with `npm run test:e2e`. That builds the site, starts it on port
 3210 and resets the `macks_e2e` database first (set `E2E_DATABASE_URL` to use
-another; its name must contain "e2e" or "test", because it is wiped).
+another local port with that same database name). The test database is wiped.
 
 No real card, Square account or email is ever touched: the test database is a
 practice site, which only takes the test card 4111 1111 1111 1111.

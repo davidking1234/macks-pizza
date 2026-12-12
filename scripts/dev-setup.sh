@@ -49,7 +49,7 @@ if ! pg_ready; then
         -e POSTGRES_USER=postgres \
         -e POSTGRES_PASSWORD=postgres \
         -e POSTGRES_DB=macks_dev \
-        -p "${PORT}:5432" \
+        -p "127.0.0.1:${PORT}:5432" \
         -v macks_pgdata:/var/lib/postgresql/data \
         postgres:16 >/dev/null
     fi

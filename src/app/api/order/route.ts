@@ -24,6 +24,7 @@ export const POST = route(async (request) => {
     phone: body.phone,
     email: body.email,
     tipCents: body.tipCents,
+    expectedTotalCents: body.expectedTotalCents,
     sourceId: body.sourceId,
     idempotencyKey: body.idempotencyKey,
     customerId: customer?.id,

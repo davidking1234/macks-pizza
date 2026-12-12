@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, staff } from "./helpers";
+import { call, staff, startNight, at } from "./helpers";
 
 /** The public website, and how the settings staff change show up on it. */
 
@@ -41,6 +41,7 @@ test("the practice site says clearly that it is not the real one", async ({ page
 
 test("closing for the season shows on the website, and opening brings ordering back", async ({ browser, page }) => {
   const boss = await staff(browser);
+  await startNight(boss.request, { minutes: at(10) });
   const { settings } = await call<{ settings: { season: Record<string, unknown> } }>(boss.request, "/api/staff/settings");
 
   await call(boss.request, "/api/staff/settings", {

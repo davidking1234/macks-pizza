@@ -55,6 +55,18 @@ export interface ChargeResult {
   squareOrderId?: string;
 }
 
+interface SquareMoney {
+  amount: number;
+  currency: string;
+}
+
+interface SquareRefund {
+  id: string;
+  status: string;
+  payment_id?: string;
+  amount_money?: SquareMoney;
+}
+
 /**
  * The card company gave no clear answer, so the card may or may not have
  * been charged. The order is kept on hold; trying again with the same
@@ -104,12 +116,18 @@ export async function refund(
     throw new ApiError(503, "Refunds are not available right now. Please refund this order in Square.");
   }
   // A refund sent twice with the same key is only paid once.
-  await square(mode, "POST", "/v2/refunds", {
+  const result = await square<{ refund?: SquareRefund }>(mode, "POST", "/v2/refunds", {
     idempotency_key: input.idempotencyKey,
     payment_id: input.paymentId,
     amount_money: { amount: input.amountCents, currency: "USD" },
     reason: input.reason.slice(0, 190),
   });
+  const receipt = result.refund;
+  if (!receipt?.id || !["PENDING", "COMPLETED"].includes(receipt.status)
+      || (receipt.payment_id !== undefined && receipt.payment_id !== input.paymentId)
+      || (receipt.amount_money && (receipt.amount_money.amount !== input.amountCents || receipt.amount_money.currency !== "USD"))) {
+    throw new ApiError(502, "We could not confirm the refund. Please check it in Square.");
+  }
 }
 
 // Square
@@ -151,11 +169,12 @@ export async function square<T = Record<string, unknown>>(
     console.error("Square did not answer", path, error);
     throw new SquareUnreachable();
   }
-  const data = (await response.json().catch(() => ({}))) as { errors?: SquareError[] } & T;
+  const data = (await response.json().catch(() => null)) as { errors?: SquareError[] } & T;
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new SquareUnreachable();
   if (!response.ok || data.errors?.length) {
     const first = data.errors?.[0];
     console.error("Square error", path, response.status, JSON.stringify(data.errors ?? {}));
-    if (response.status >= 500 || response.status === 429) throw new SquareUnreachable();
+    if (response.status >= 500 || [408, 409, 429].includes(response.status)) throw new SquareUnreachable();
     if (first?.category === "PAYMENT_METHOD_ERROR") throw new ApiError(402, cardMessage(first.code));
     throw new ApiError(502, "The payment system could not do that. Please try again.", { squareCode: first?.code });
   }
@@ -201,14 +220,22 @@ interface SquarePayment {
   status: string;
   reference_id?: string;
   order_id?: string;
+  total_money?: SquareMoney;
+}
+
+function checkPayment(payment: SquarePayment, expectedTotal: number): void {
+  // With autocomplete, an authorization or a pending charge still needs a final answer.
+  if (!payment.id || payment.status !== "COMPLETED") throw new PaymentUnknown();
+  if (payment.total_money && (payment.total_money.amount !== expectedTotal || payment.total_money.currency !== "USD")) throw new PaymentUnknown();
 }
 
 /**
  * Looks for a payment that went through for one of our orders, by the order
  * code we send as the reference. Used when an earlier answer was lost.
  */
-export async function findPayment(mode: PaymentMode, reference: string, since: Date): Promise<ChargeResult | undefined> {
-  if (mode !== "square" && mode !== "square-sandbox") return undefined;
+export async function findPayment(mode: PaymentMode, reference: string, since: Date, expectedTotal: number): Promise<ChargeResult | undefined> {
+  if (mode === "practice") return undefined;
+  if (mode === "off") throw new PaymentUnknown();
   const locationId = await squareLocationId(mode);
   const begin = new Date(since.getTime() - 60_000).toISOString();
   let cursor: string | undefined;
@@ -216,12 +243,17 @@ export async function findPayment(mode: PaymentMode, reference: string, since: D
     const query = new URLSearchParams({ begin_time: begin, location_id: locationId, limit: "100", sort_order: "ASC" });
     if (cursor) query.set("cursor", cursor);
     const data = await square<{ payments?: SquarePayment[]; cursor?: string }>(mode, "GET", `/v2/payments?${query}`);
-    const match = data.payments?.find((payment) => payment.reference_id === reference && ["COMPLETED", "APPROVED"].includes(payment.status));
-    if (match) return { method: "card", paymentId: match.id, squareOrderId: match.order_id };
-    if (!data.cursor) break;
+    if (!Array.isArray(data.payments)) throw new PaymentUnknown();
+    for (const payment of data.payments) {
+      if (payment.reference_id !== reference || payment.status === "FAILED" || payment.status === "CANCELED") continue;
+      checkPayment(payment, expectedTotal);
+      return { method: "card", paymentId: payment.id, squareOrderId: payment.order_id };
+    }
+    if (!data.cursor) return undefined;
     cursor = data.cursor;
   }
-  return undefined;
+  // We reached the page limit before the end. The payment could still be there.
+  throw new PaymentUnknown();
 }
 
 /**
@@ -252,13 +284,17 @@ async function cancelSquareOrder(mode: PaymentMode, locationId: string, order: {
 }
 
 async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<ChargeResult> {
-  const locationId = await squareLocationId(mode);
-
   // An earlier try may have gone through without us hearing. If so, that is the payment.
   if (request.earlierTryAt) {
-    const earlier = await findPayment(mode, request.reference, request.earlierTryAt);
-    if (earlier) return earlier;
+    try {
+      const earlier = await findPayment(mode, request.reference, request.earlierTryAt, request.amountCents + request.tipCents);
+      if (earlier) return earlier;
+    } catch {
+      // Even a clear rejection of the lookup tells us nothing about the original charge.
+      throw new PaymentUnknown();
+    }
   }
+  const locationId = await squareLocationId(mode);
 
   // An itemised order, so the sale shows up in Square's reports like any other.
   // Nothing is charged by this step.
@@ -268,9 +304,11 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
     note: line.note?.slice(0, 500),
     base_price_money: { amount: line.amountCents, currency: "USD" },
   }));
-  // Each try with new card details gets its own order, because a refused try's order is cancelled.
+  // A clear refusal releases the hold. The next try gets a new reference and
+  // a new Square order. A retry of an uncertain charge keeps both keys even
+  // when the card form has issued a fresh one-time token.
   const order = await square<{ order: { id: string; version: number; total_money: { amount: number } } }>(mode, "POST", "/v2/orders", {
-    idempotency_key: squareKey("order", request.idempotencyKey, request.reference, JSON.stringify(lines), request.sourceId),
+    idempotency_key: squareKey("order", request.idempotencyKey, request.reference),
     order: {
       location_id: locationId,
       reference_id: request.reference,
@@ -288,8 +326,7 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
   let payment: { payment: SquarePayment };
   try {
     payment = await square<{ payment: SquarePayment }>(mode, "POST", "/v2/payments", {
-      // The same order paid with the same card details is one charge, however often it is sent.
-      idempotency_key: squareKey("payment", request.idempotencyKey, request.reference, request.sourceId),
+      idempotency_key: squareKey("payment", request.idempotencyKey, request.reference),
       source_id: request.sourceId,
       amount_money: { amount: request.amountCents, currency: "USD" },
       tip_money: request.tipCents > 0 ? { amount: request.tipCents, currency: "USD" } : undefined,
@@ -302,7 +339,9 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
     });
   } catch (error) {
     // No answer, or a broken one: the card may have been charged all the same.
-    if (error instanceof SquareUnreachable) throw new PaymentUnknown();
+    if (error instanceof SquareUnreachable || (request.earlierTryAt && !(error instanceof ApiError && error.status === 402))) {
+      throw new PaymentUnknown();
+    }
     // A clear refusal: nothing was charged, so the order made for it is closed.
     const squareOrderCancelled = await cancelSquareOrder(mode, locationId, order.order);
     if (error instanceof ApiError && error.status !== 402) {
@@ -313,11 +352,13 @@ async function squareCharge(mode: PaymentMode, request: ChargeRequest): Promise<
     if (error instanceof ApiError) throw new ApiError(error.status, error.message, { ...error.extra, squareOrderCancelled });
     throw error;
   }
-  if (payment.payment.status !== "COMPLETED" && payment.payment.status !== "APPROVED") {
-    const failed = payment.payment.status === "FAILED" || payment.payment.status === "CANCELED";
-    const squareOrderCancelled = failed ? await cancelSquareOrder(mode, locationId, order.order) : false;
+  if (payment.payment?.status === "FAILED" || payment.payment?.status === "CANCELED") {
+    const squareOrderCancelled = await cancelSquareOrder(mode, locationId, order.order);
     throw new ApiError(402, "The card was declined. Please try another card.", { squareOrderCancelled });
   }
+  if (!payment.payment || (payment.payment.order_id && payment.payment.order_id !== order.order.id) ||
+      (payment.payment.reference_id && payment.payment.reference_id !== request.reference)) throw new PaymentUnknown();
+  checkPayment(payment.payment, request.amountCents + request.tipCents);
   return { method: "card", paymentId: payment.payment.id, squareOrderId: order.order.id };
 }
 

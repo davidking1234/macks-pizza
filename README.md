@@ -4,8 +4,7 @@ Website, online ordering and kitchen order board for Mack's Pizza, 8301 3rd
 Avenue, Stone Harbor, NJ. It replaces the DineEngine site and works with the
 restaurant's existing Square account.
 
-`AGENTS.md` holds the ordering rules, the decisions made with the owners and
-how the code is organised. Read it before changing anything.
+Read [AGENTS.md](AGENTS.md) before changing the code. See the [ordering rules](docs/ORDERING-RULES.md), [call desk examples](docs/SHORTHAND.md), [shift and outage card](docs/OPERATIONS.md) and [architecture](docs/ARCHITECTURE.md). The [Friday review](docs/FRIDAY-REVIEW.md) tracks rehearsal results and launch decisions.
 
 ## What is here
 
@@ -89,6 +88,7 @@ belongs in this repository.
 | `SQUARE_ENVIRONMENT` | `production` on the live site only; leave unset on the practice site |
 | `SQUARE_LOCATION_ID` | Optional; the active location is found by itself |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Email service key and the address emails come from. Until both are set, emails are saved for staff to read but not sent |
+| `PRACTICE_EMAIL_ALLOWLIST` | Optional comma-separated test addresses. Practice sends only to these exact addresses. Leave empty to keep all practice email on screen. Live ignores this setting. |
 | `NEXT_PUBLIC_SITE_URL` | The site's public address, once the real domain points here |
 
 ## Before going live

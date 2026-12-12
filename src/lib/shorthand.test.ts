@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryLines, parseOrder, toShorthand } from "./shorthand";
+import { entryLines, parseOrder, replacePickupTime, toShorthand } from "./shorthand";
 import type { PieItem } from "./order";
 
 const at = (hour: number, minute: number) => hour * 60 + minute;
@@ -61,6 +61,14 @@ describe("items", () => {
     expect(red).toMatchObject({ specialty: "crest", base: "red" });
     expect(white).toMatchObject({ specialty: "crest", base: "white", size: "myPie" });
     expect(toShorthand(white)).toBe("Mp wc yy");
+  });
+
+  it("uses each Crest half's color for the kitchen and the bill", () => {
+    const order = parseOrder("P 1/2 wc ric 1/2 rc g");
+    expect(order.items.map(toShorthand)).toEqual(["P ½ wc ric ½ rc g yy"]);
+    expect(order.price.amount).toBe(4300);
+    expect(parseOrder("P 1/2 wc ric").price.amount).toBe(3400);
+    expect(parseOrder("P 1/2 rc ric").price.amount).toBe(3700);
   });
 
   it("adds and removes toppings on a special", () => {
@@ -166,5 +174,82 @@ describe("one line with a slash between pies", () => {
     expect(order.items.map(toShorthand)).toEqual(["P pep", "P ½ mush"]);
     expect(order.name).toBe("Kelly");
     expect(order.time).toBe(18 * 60 + 40);
+  });
+});
+
+describe("taking a call", () => {
+  it("keeps the example order intact when staff correct the time", () => {
+    const text = "P 1/2 pep 535 DUMMY ORDER";
+    expect(parseOrder(text)).toMatchObject({ name: "DUMMY ORDER", time: at(17, 35), price: { amount: 3100 }, problems: [] });
+    expect(replacePickupTime(text, at(18, 57))).toBe("P 1/2 pep 6:57 DUMMY ORDER");
+    expect(replacePickupTime(text, null)).toBe("P 1/2 pep DUMMY ORDER");
+  });
+
+  it("replaces only the pickup number when it also occurs in other fields", () => {
+    const text = "2 P cut into 6/2salads 609-555-0100 609 Jensen $609";
+    expect(replacePickupTime(text, at(19, 15))).toBe("2 P cut into 6/2salads 609-555-0100 7:15 Jensen $609");
+    expect(replacePickupTime("6 P 6 Rose (cut in 6)", null)).toBe("6 P Rose (cut in 6)");
+    expect(replacePickupTime("P 6:10   PM Rose", at(18, 45))).toBe("P 6:45 Rose");
+    expect(replacePickupTime("P Rose", at(11, 45))).toBe("P Rose 11:45");
+    expect(replacePickupTime("P 630 640 Rose", at(18, 45))).toBe("P 630 640 Rose");
+  });
+
+  it.each(["6095550100", "609 555 0100", "(609) 555-0100", "+1 609.555.0100", "1-609-555-0100"])(
+    "reads %s separately from pickup numbers, prices and quantities",
+    (phone) => {
+      const text = "  2P   1 / 2 pEp / 2 salads  657  de León " + phone + "  $82";
+      const order = parseOrder(text);
+      expect(order).toMatchObject({
+        phone: "6095550100", name: "De León", time: at(18, 57), price: { amount: 8200 }, amountTyped: 8200, problems: [],
+      });
+      expect(order.items.map(toShorthand)).toEqual(["2 P ½ pep", "2 Salads"]);
+      expect(parseOrder("P Jones " + phone).time).toBeUndefined();
+    },
+  );
+
+  it("distinguishes a caller's name from the same kitchen words", () => {
+    expect(parseOrder("P tom white").items.map(toShorthand)).toEqual(["P white tom yy"]);
+    for (const text of ["P for Tom White", "P 640 Tom White", "P 6:40 PM Tom White"]) {
+      expect(parseOrder(text)).toMatchObject({ name: "Tom White", price: { amount: 2800 }, problems: [] });
+    }
+    expect(replacePickupTime("P 535 Tom White", null)).toBe("P for Tom White");
+    expect(parseOrder("P O’Neill-Jones").name).toBe("O’Neill-Jones");
+    expect(parseOrder("P 605 Guest0").name).toBe("Guest0");
+    expect(parseOrder("Salad for B1")).toMatchObject({ table: "b1", name: undefined });
+  });
+
+  it("keeps counts, table codes and 12-hour clock times distinct", () => {
+    expect(parseOrder("2 P")).toMatchObject({ items: [{ quantity: 2 }], time: undefined });
+    expect(parseOrder("P 2")).toMatchObject({ items: [{ quantity: 1 }], time: at(14, 0) });
+    expect(parseOrder("P 2 salads B1")).toMatchObject({ items: [{ quantity: 1 }, { quantity: 2 }], time: undefined, table: "b1" });
+    expect(parseOrder("P 11:45 am")).toMatchObject({ time: at(11, 45), problems: [] });
+    expect(parseOrder("P 645pm")).toMatchObject({ time: at(18, 45), problems: [] });
+    expect(parseOrder("P 6 am")).toMatchObject({ time: at(6, 0), problems: [] });
+  });
+
+  it("avoids duplicating a pie when staff say the style or size in full", () => {
+    const order = parseOrder("P plain / Mp white pie / Gluten free pizza / 2 large pies / 2 birch beers / 2 fountains");
+    expect(order.items.map(toShorthand)).toEqual(["P", "Mp white yy", "Gf", "2 P", "2 Birch beers", "2 Fountains"]);
+    expect(order).toMatchObject({ problems: [], name: undefined, price: { amount: 12600 } });
+    expect(parseOrder("P half pep half plain").price.amount).toBe(3100);
+    expect(parseOrder("P s").items.map(toShorthand)).toEqual(["P s"]);
+    expect(parseOrder("P pep plain").problems.length).toBeGreaterThan(0);
+  });
+
+  it("keeps requests legible without making them names, times or extra pies", () => {
+    const order = parseOrder("Gluten-free pie half pep half sge no cheese well done / My Pie ws no mush / P ww half no sge (cut in 10) Booth");
+    expect(order.items.map(toShorthand)).toEqual(["Gf ½ pep ½ sge wd no chz", "Mp ws no mush yy", "P ww cut in 10 ½ no sge"]);
+    expect(order).toMatchObject({ time: undefined, problems: [], name: "Booth", price: { amount: 8000 } });
+    expect(parseOrder("P light pep").items.map(toShorthand)).toEqual(["P pep light pep"]);
+    expect(parseOrder("P oc no garlic").items.map(toShorthand)).toEqual(["P oc no g"]);
+    expect(parseOrder("P white extra garlic").items.map(toShorthand)).toEqual(["P white yy extra garlic"]);
+  });
+
+  it.each([
+    "P 6:74", "P 5:4", "P 12345", "P 615 715 Jones", "P 6:15 / Mp 7:15 Jones", "P b1 b2", "P b5", "P (609) 555-01",
+    "P 6095550100 6095550101", "P $30 $40", "P $28.999", "P 2 P", "0 P", "P no cheeze", "P 1/2", "P pepp Jones",
+    "P pep pep", "P ½ pep ½ sge ½ mush", "P ww bw", "P extra cheese no cheese", "P / (cut into 8)",
+  ])("asks staff to fix %s rather than guessing", (text) => {
+    expect(parseOrder(text).problems.length).toBeGreaterThan(0);
   });
 });

@@ -31,6 +31,7 @@ import {
   type StyleId,
 } from "@/lib/cart";
 import type { PieItem, Portion } from "@/lib/order";
+import { soldOutIngredient } from "@/lib/order-check";
 import { formatMoney, priceItem } from "@/lib/pricing";
 import { site } from "@/data/site";
 import GlutenFreeNotice from "./GlutenFreeNotice";
@@ -78,7 +79,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
   const noteIssue = noteProblem(note);
   const sizeGone = gone.has(pie.size);
   const styleGone = (halves ? [half.left, half.right] : [whole]).find((style) => gone.has(style));
-  const toppingGone = pie.toppings.find((topping) => gone.has(topping.name))?.name;
+  const toppingGone = soldOutIngredient(pie, gone);
   const blocked = Boolean(noteIssue) || sizeGone || Boolean(styleGone) || Boolean(toppingGone);
   const toppingsFull = pie.toppings.length >= MAX_TOPPINGS;
   const cooking = pie.options.find((option) => requests.cooking.includes(option)) ?? "";
@@ -189,7 +190,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
               <div ref={kinds}>
                 <fieldset>
                   <legend className="font-heading text-xl font-bold text-navy">Kind of pie</legend>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
                     <Choice type="radio" name="halves" checked={!halves} onChange={() => setPie(setWholeStyle(pie, half.left))} className="justify-center text-center">
                       One kind all over
                     </Choice>
@@ -250,7 +251,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
                 <div className="mt-2 grid gap-x-6 sm:grid-cols-2">
                   {included.map((name) => (
                     <Tick key={name} checked={!pie.without.includes(name)} onChange={(keep) => setPie(setWithout(pie, name, !keep))}>
-                      {name}
+                      {name}{gone.has(name) && <strong className="text-danger"> · Sold out</strong>}
                     </Tick>
                   ))}
                 </div>
@@ -285,7 +286,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
                       </span>
                     </Tick>
                     {portion !== null && (
-                      <fieldset className="mb-2 flex w-full gap-1 sm:mb-0 sm:w-auto">
+                      <fieldset className="mb-2 flex min-w-0 w-full gap-1 sm:mb-0 sm:w-auto">
                         <legend className="sr-only">Where to put {name}</legend>
                         {portions.map((entry) => (
                           <Choice
@@ -294,7 +295,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
                             name={`portion-${name}`}
                             checked={portion === entry.id}
                             onChange={() => setPie(setTopping(pie, name, entry.id))}
-                            className="min-h-11 flex-1 justify-center px-3 text-base whitespace-nowrap"
+                            className="min-h-11 min-w-0 flex-1 justify-center px-1 text-center text-base leading-tight sm:px-3 sm:whitespace-nowrap"
                           >
                             {entry.label}
                           </Choice>
@@ -378,10 +379,10 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
               Sorry, {sizeGone ? sizes.find((size) => size.id === pie.size)?.name : styleName(styleGone!)} is sold out today. Please choose another.
             </Notice>
           )}
-          {toppingGone && <Notice tone="problem">Sorry, {toppingGone} is sold out today. Please take it off to continue.</Notice>}
         </div>
 
-        <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+        <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
+          {toppingGone && <p role="alert" className="mb-2 text-base font-bold leading-tight text-danger">Sold out today – {toppingGone}. Leave it off or choose a different pie.</p>}
           <div className="flex items-center justify-between gap-3">
             <Stepper
               value={Math.min(pie.quantity, Math.max(maxQuantity, 1))}
@@ -389,7 +390,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
               max={maxQuantity}
               label={halves ? "pies" : styleName(whole)}
             />
-            <Button type="submit" className="flex-1 justify-between px-3 text-base min-[380px]:px-4 min-[380px]:text-lg sm:max-w-xs sm:px-6" disabled={blocked}>
+            <Button type="submit" className="min-w-0 flex-1 justify-between px-2 text-base min-[380px]:px-4 min-[380px]:text-lg sm:max-w-xs sm:px-6" disabled={blocked}>
               <span>{editing ? "Save changes" : "Add to order"}</span>
               <Money cents={price} className="text-right font-bold" />
             </Button>

@@ -22,23 +22,24 @@ export const POST = route<Context>(async (request, context) => {
   const body = await readJson(request);
   const actor = { name: user.name, id: user.id, role: user.role };
   const sql = db();
+  const revision = typeof body.revision === "string" ? body.revision : undefined;
   switch (body.action) {
     case "edit":
-      await editStaffOrder(sql, id, { text: String(body.text ?? ""), actor });
+      await editStaffOrder(sql, id, { text: String(body.text ?? ""), actor, revision, override: body.override === true });
       break;
     case "done":
     case "reopen":
-      await setOrderDone(sql, id, body.action === "done", actor);
+      await setOrderDone(sql, id, body.action === "done", actor, revision);
       break;
     case "paid":
     case "unpaid":
-      await setOrderPaid(sql, id, body.action === "paid", actor);
+      await setOrderPaid(sql, id, body.action === "paid", actor, revision);
       break;
     case "move":
-      await moveOrder(sql, id, Number(body.time), actor);
+      await moveOrder(sql, id, Number(body.time), actor, body.override === true, revision);
       break;
     case "cancel":
-      await cancelByStaff(sql, id, actor);
+      await cancelByStaff(sql, id, actor, revision);
       break;
     case "refund":
       await refundOrder(sql, id, Number(body.amountCents), actor, Number(body.alreadyRefunded));

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { call, plainPie, refused, staff, startNight } from "./helpers";
+import { FRIDAY, call, plainPie, refused, staff, startNight } from "./helpers";
 
 /**
  * The customer's own pages, clicked through the way a customer would: build a
@@ -57,7 +57,7 @@ async function boardOrder(name: string): Promise<BoardOrder | undefined> {
 const toCheckout = (page: Page) => page.getByRole("button", { name: /^(Checkout|Review order)/ }).first();
 
 async function placed(page: Page): Promise<string> {
-  await page.waitForURL(/\/order\/[A-Z0-9]+\?k=/);
+  await page.waitForURL(/\/order\/[A-Z0-9]+#k=/);
   return new URL(page.url()).pathname.split("/").pop() ?? "";
 }
 
@@ -81,9 +81,9 @@ test("a customer builds a pie, pays with the test card and gets a pickup number"
   // Pressing pay with nothing filled in says what is missing and places nothing.
   await page.getByRole("button", { name: /Place order and pay/ }).click();
   await expect(page.getByRole("alert").first()).toBeVisible();
-  expect(page.url()).not.toMatch(/\/order\/[A-Z0-9]+\?k=/);
+  expect(page.url()).not.toMatch(/\/order\/[A-Z0-9]+#k=/);
 
-  await page.getByLabel("Time").selectOption({ label: "6:30 PM" });
+  await page.getByLabel("Time").selectOption("1110");
   await page.getByLabel("Name for the order").fill("Paula Pickup");
   await page.getByLabel("Phone", { exact: true }).fill("609 555 0100");
   await page.getByLabel("Email").fill("paula@example.com");
@@ -115,7 +115,7 @@ test("a declined card says so, keeps the order, and a good card then goes throug
   await page.getByRole("button", { name: /^Traditional Pie/ }).click();
   await page.getByRole("button", { name: "Add to order" }).click();
   await toCheckout(page).click();
-  await page.getByLabel("Time").selectOption({ label: "7:00 PM" });
+  await page.getByLabel("Time").selectOption("1140");
   await page.getByLabel("Name for the order").fill("Dana Declined");
   await page.getByLabel("Phone", { exact: true }).fill("6095550111");
   await page.getByLabel("Email").fill("dana@example.com");
@@ -140,7 +140,7 @@ test("an order for tomorrow can be cancelled from its own page and is refunded",
   await page.getByRole("button", { name: "Add to order" }).click();
   await toCheckout(page).click();
   await page.getByText("Tomorrow").click();
-  await page.getByLabel("Time").selectOption({ label: "6:00 PM" });
+  await page.getByLabel("Time").selectOption("1080");
   await page.getByLabel("Name for the order").fill("Tom Tomorrow");
   await page.getByLabel("Phone", { exact: true }).fill("6095550122");
   await page.getByLabel("Email").fill("tom@example.com");
@@ -180,7 +180,7 @@ test("a customer makes an account, orders with details filled in, and cancels fr
   await expect(page.getByLabel("Name for the order")).toHaveValue("Casey Mack");
   await expect(page.getByLabel("Email")).toHaveValue(email);
   await page.getByText("Tomorrow").click();
-  await page.getByLabel("Time").selectOption({ label: "6:00 PM" });
+  await page.getByLabel("Time").selectOption("1080");
   await page.getByText("No tip").click();
   await page.getByRole("button", { name: "Fill in the test card" }).click();
   await page.getByRole("button", { name: /Place order and pay/ }).click();
@@ -370,5 +370,125 @@ test.describe("on a phone", () => {
     // Nothing is wider than the screen.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
+  });
+});
+
+async function readyToPay(page: Page, name: string) {
+  await page.goto("/order");
+  await page.getByRole("button", { name: /^Traditional Pie/ }).click();
+  await page.getByRole("button", { name: "Add to order" }).click();
+  await toCheckout(page).click();
+  await fillCheckout(page, name);
+}
+
+async function fillCheckout(page: Page, name: string) {
+  await page.getByLabel("Time").selectOption("1150");
+  await page.getByLabel("Name for the order").fill(name);
+  await page.getByLabel("Phone", { exact: true }).fill("6095550101");
+  await page.getByLabel("Email").fill("guest@example.com");
+  await page.getByRole("button", { name: "Fill in the test card" }).click();
+}
+
+test("two tabs sharing a cart cannot submit a second order while the first payment is pending", async ({ page, context }) => {
+  await readyToPay(page, "Two Tabs");
+  const other = await context.newPage();
+  await other.goto("/order?view=checkout");
+  await fillCheckout(other, "Two Tabs");
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/order", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  let requests = 0;
+  context.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/order")) requests++;
+  });
+  try {
+    const submitted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/order"));
+    await page.getByRole("button", { name: /Place order and pay/ }).click();
+    await submitted;
+    await other.getByRole("button", { name: /Place order and pay/ }).click();
+    await expect(other.getByText(/being placed in another tab/)).toBeVisible();
+    expect(requests).toBe(1);
+  } finally {
+    release();
+  }
+  await placed(page);
+  await expect(other.getByText("Your order is empty.")).toBeVisible();
+  expect((await boardOrder("Two Tabs"))?.paid).toBe(true);
+});
+
+test("a closed window cannot silently move the customer into another block", async ({ page }) => {
+  await readyToPay(page, "Window Test");
+  await expect(page.getByText("Pickup · 7:10–7:14 PM")).toBeVisible();
+  const closed = (value: boolean) => call(boss.request, "/api/staff/blocks", { date: FRIDAY, block: 1150, closed: value });
+  await closed(true);
+  try {
+    const response = page.waitForResponse((res) => res.url().endsWith("/api/order") && res.request().method() === "POST");
+    await page.getByRole("button", { name: /Place order and pay/ }).click();
+    expect((await response).status()).toBe(409);
+    await expect(page.getByLabel("Time")).toHaveValue("");
+    await expect(page.getByLabel("Name for the order")).toHaveValue("Window Test");
+    expect(await boardOrder("Window Test")).toBeUndefined();
+  } finally {
+    await closed(false);
+  }
+});
+
+test("a lost checkout response survives a reload without another payment", async ({ page }) => {
+  let charges = 0;
+  await readyToPay(page, "Receipt Recovery");
+  await page.route("**/api/order", async (route) => {
+    charges++;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort("failed");
+  });
+  await page.getByRole("button", { name: /Place order and pay/ }).click();
+  await expect(page.getByRole("button", { name: "Check order status" })).toBeVisible();
+  await page.reload();
+  await placed(page);
+  await expect(page.getByText("Your pickup number")).toBeVisible();
+  expect(charges).toBe(1);
+  expect((await boardOrder("Receipt Recovery"))?.paid).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem("macks-checkout-pickup"))).toBeNull();
+});
+
+test("an invented confirmation link cannot report an order as placed", async ({ page }) => {
+  await page.goto("/order/FAKE999?placed=1");
+  await expect(page.getByRole("heading", { name: "Check your order" })).toBeVisible();
+  await expect(page.getByText(/your order is in/i)).toHaveCount(0);
+});
+
+test.describe("small phone checkout", () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+
+  test("customize two pies, change quantity, take the first window and read the receipt", async ({ page }) => {
+    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await page.goto("/order");
+    await expect(page.getByText(/Estimated pickup.*about \d+ min/).first()).toBeVisible();
+    await fits();
+    await page.getByRole("button", { name: /^Half and Half/ }).tap();
+    await page.getByLabel("First half", { exact: true }).selectOption("boardwalk");
+    await page.getByRole("checkbox", { name: /^Sausage/ }).check();
+    await page.getByText("2nd half", { exact: true }).tap();
+    await page.getByRole("button", { name: /One more/ }).tap();
+    await fits();
+    await page.getByRole("button", { name: /Add to order/ }).tap();
+    await expect(page.getByRole("button", { name: /Review order/ })).toHaveText(/2/);
+    await toCheckout(page).tap();
+    await page.getByRole("button", { name: /One fewer/ }).tap();
+    await page.getByRole("button", { name: /First available/ }).tap();
+    await page.getByLabel("Name for the order").fill("Small Phone");
+    await page.getByLabel("Phone", { exact: true }).fill("6095550100");
+    await page.getByLabel("Email").fill("phone@example.com");
+    await page.getByRole("button", { name: "Fill in the test card" }).tap();
+    await fits();
+    await page.getByRole("button", { name: /Place order and pay/ }).tap();
+    await placed(page);
+    await expect(page.getByText("Your pickup number")).toBeInViewport();
+    await expect(page.getByText(/Ready at/)).toBeVisible();
+    await fits();
   });
 });

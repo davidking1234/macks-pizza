@@ -42,6 +42,7 @@ export interface TableConfig {
 
 /** `GET /api/order/times?pies=` */
 export interface PickupTimes {
+  now?: number;
   open: boolean;
   message?: string;
   days: PickupDay[];
@@ -49,6 +50,8 @@ export interface PickupTimes {
 
 /** `GET /api/account` */
 export interface Account {
+  /** Restaurant day when signed in, including during Practice Night. */
+  today?: string;
   customer: CustomerInfo | null;
   orders: CustomerOrder[];
 }

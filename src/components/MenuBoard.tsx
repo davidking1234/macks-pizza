@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import GlutenFreeNotice from "./order/GlutenFreeNotice";
 import {
   basePies,
   drinks,
@@ -86,7 +87,7 @@ export default function MenuBoard() {
               role="radio"
               aria-checked={s.id === sizeId}
               onClick={() => setSizeId(s.id)}
-              className={`px-2 py-2 text-center ${
+              className={`min-h-12 px-1 py-2 text-center text-base leading-tight sm:text-lg ${
                 s.id === sizeId ? "bg-navy text-white" : "bg-white text-navy hover:bg-sand"
               }`}
             >
@@ -99,6 +100,7 @@ export default function MenuBoard() {
 
       <section className="mt-8">
         <SectionHeading>Pizza Pie</SectionHeading>
+        {sizeId === "glutenFree" && <GlutenFreeNotice className="mt-3" />}
         <ul className="mt-4 space-y-4">
           {basePies.map((pie) => (
             <li key={pie.id} className="flex items-baseline justify-between gap-6">
@@ -112,10 +114,14 @@ export default function MenuBoard() {
             </li>
           ))}
           <li className="flex items-baseline justify-between gap-6">
-            <h3 className="text-xl font-bold">Each Extra Topping</h3>
+            <h3 className="text-xl font-bold">Extra topping on the whole pie</h3>
             <p className="font-heading text-xl font-bold">
               {dollars(toppingPrice.whole)}
             </p>
+          </li>
+          <li className="flex items-baseline justify-between gap-6">
+            <h3 className="text-xl font-bold">Extra topping on half the pie</h3>
+            <p className="font-heading text-xl font-bold">{dollars(toppingPrice.half)}</p>
           </li>
         </ul>
       </section>
@@ -123,9 +129,9 @@ export default function MenuBoard() {
       <section className="mt-14">
         <SectionHeading>Mack&rsquo;s Specials</SectionHeading>
         <p className="mt-4 text-xl">
-          Any specialty pie as a {size.name}:{" "}
-          <strong className="font-heading">{dollars(specialtyPrice[sizeId])}</strong>
+          {size.name} · <strong className="font-heading">{dollars(specialtyPrice[sizeId])}</strong> for any specialty pie
         </p>
+        <p className="mt-2">For half and half, add half the price of each style. Extra toppings cost more.</p>
         <h3 className="mt-8 text-sm font-bold uppercase tracking-widest text-navy">
           Traditional Specialty Pies
         </h3>

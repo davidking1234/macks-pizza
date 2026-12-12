@@ -40,8 +40,15 @@ export const GET = route(async (request) => {
   const date = url.searchParams.get("date") ?? current.date;
   if (!isDay(date)) throw bad("That day does not look right.");
   const known = url.searchParams.get("v");
-  if (known !== null && Number(known) === (await dayVersion(sql, date))) {
+  const [revision] = await sql`select updated_at::text as stamp from settings`;
+  if (url.searchParams.get("settings") === revision.stamp && url.searchParams.get("seenDate") === date && known !== null && Number(known) === (await dayVersion(sql, date))) {
     return { same: true, now: { date: current.date, minutes: current.minutes, pretend: current.pretend } };
   }
-  return loadDay(sql, date, current);
+  const day = await loadDay(sql, date, current);
+  // A phone number may also appear in shorthand. Leave both in the single-ticket detail.
+  for (const order of day.orders) {
+    delete order.phone;
+    delete order.rawText;
+  }
+  return day;
 });

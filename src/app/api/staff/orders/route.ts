@@ -1,4 +1,5 @@
 import { isDay } from "@/lib/time";
+import { bad } from "@/server/errors";
 import { db } from "@/server/db";
 import { createStaffOrder, searchOrders } from "@/server/orders";
 import { readJson, requireStaff, route } from "@/server/request";
@@ -15,9 +16,14 @@ export const GET = route(async (request) => {
 export const POST = route(async (request) => {
   const user = await requireStaff();
   const body = await readJson(request);
+  if (body.date !== undefined && !isDay(body.date)) throw bad("Check the service date.");
   const order = await createStaffOrder(db(), {
     text: String(body.text ?? ""),
     date: isDay(body.date) ? body.date : undefined,
+    expectedTime: body.expectedTime === undefined ? undefined : Number(body.expectedTime),
+    mode: body.mode === "walkIn" || body.mode === "pickup" ? body.mode : "auto",
+    override: body.override === true,
+    requestId: body.requestId ? String(body.requestId) : undefined,
     actor: { name: user.name, id: user.id, role: user.role },
   });
   return { order };

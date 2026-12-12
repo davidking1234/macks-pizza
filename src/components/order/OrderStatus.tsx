@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { site } from "@/data/site";
 import { api, ApiProblem, problemMessage } from "@/lib/api";
 import type { CustomerOrder } from "@/lib/customer-api";
@@ -17,17 +17,19 @@ import { detailsLine, groupSame } from "@/lib/cart";
 import { itemTitle } from "@/lib/describe";
 import { hasGlutenFree } from "@/lib/order-check";
 import { orderProgress } from "@/lib/order-status";
-import { formatTime } from "@/lib/pickup-times";
+import { pickupNumber } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
 import { tableName } from "@/lib/tables";
 import { formatClock, formatDay } from "@/lib/time";
 import GlutenFreeNotice from "./GlutenFreeNotice";
-import { Button, Eyebrow, Figure, linkClass, LinkButton, Loading, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle } from "./ui";
+import { Button, Eyebrow, linkClass, LinkButton, Loading, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle } from "./ui";
 
 const REFRESH_MS = 20_000;
 
-function Steps({ step }: { step: number }) {
-  const names = ["Order received", "In the oven", "Ready"];
+function Steps({ step, order }: { step: number; order: CustomerOrder }) {
+  const mixed = order.items.some(line => line.item.type !== "pie");
+  const names = ["Order received", order.progress.pies ? "In the oven" : "Preparing",
+    order.status === "done" ? "Handed over" : mixed ? "Handoff" : "Ready"];
   return (
     <ol className="mt-3 grid grid-cols-3 gap-2 text-center text-base leading-tight">
       {names.map((name, index) => (
@@ -40,30 +42,57 @@ function Steps({ step }: { step: number }) {
   );
 }
 
+function subscribeToFragment(notify: () => void) {
+  window.addEventListener("hashchange", notify);
+  return () => window.removeEventListener("hashchange", notify);
+}
+
 export default function OrderStatus() {
   // Next.js keeps this page, hidden, while the customer looks at another, and
   // the address is then the other page's: there may be no code for a while.
   const code = useParams<{ code?: string }>().code ?? "";
   const search = useSearchParams();
-  const key = search.get("k") ?? "";
-  const moved = search.get("moved") === "1";
-  const justPlaced = search.get("placed") === "1";
+  // Keep guest access out of request URLs. Still accept links emailed before the change.
+  const hash = useSyncExternalStore(subscribeToFragment, () => window.location.hash, () => null);
+  if (hash === null || !code) return <Loading>Finding your order…</Loading>;
+  const key = new URLSearchParams(hash.slice(1)).get("k") ?? search.get("k") ?? "";
 
+  // A response for an earlier link must never be shown as this order.
+  return <OrderReceipt key={`${code}:${key}`} code={code} token={key} />;
+}
+
+function OrderReceipt({ code, token: key }: { code: string; token: string }) {
   const [order, setOrder] = useState<CustomerOrder | null>(null);
-  const [problem, setProblem] = useState<{ message: string; missing: boolean } | null>(null);
+  const [problem, setProblem] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelProblem, setCancelProblem] = useState("");
 
-  const address = `/api/order/${encodeURIComponent(code)}${key ? `?k=${encodeURIComponent(key)}` : ""}`;
+  // A private #k fragment isn't an anchor. Open at the receipt, never at
+  // checkout's old scroll offset. Later progress polls leave reading position alone.
+  const loaded = !!order;
+  useLayoutEffect(() => {
+    if (loaded) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [loaded]);
+
+  // Prevent a slower poll from overwriting a newer status or a cancellation.
+  const request = useRef(0);
+  const address = `/api/order/${encodeURIComponent(code)}`;
   const refresh = useCallback(() => {
-    api<{ order: CustomerOrder }>(address)
+    const round = ++request.current;
+    api<{ order: CustomerOrder }>(address, undefined, key ? { "X-Order-Key": key } : undefined, AbortSignal.timeout(12_000))
       .then((data) => {
+        if (round !== request.current) return;
+        if (!data.order) throw new Error("We couldn’t load your order.");
         setOrder(data.order);
-        setProblem(null);
+        setProblem("");
       })
-      .catch((error) => setProblem({ message: problemMessage(error), missing: error instanceof ApiProblem && error.status === 404 }));
-  }, [address]);
+      .catch((error) => {
+        if (round !== request.current) return;
+        if (error instanceof ApiProblem && [401, 403, 404].includes(error.status)) setOrder(null);
+        setProblem(problemMessage(error));
+      });
+  }, [address, key]);
 
   // Keep the progress line fresh while the page is open and in view.
   useEffect(() => {
@@ -86,7 +115,10 @@ export default function OrderStatus() {
     setCancelProblem("");
     try {
       const data = await api<{ order: CustomerOrder }>(`/api/order/${encodeURIComponent(code)}`, { action: "cancel", k: key || undefined });
+      if (!data.order) throw new Error("We couldn’t confirm the cancellation.");
+      ++request.current;
       setOrder(data.order);
+      setProblem("");
       setConfirming(false);
     } catch (error) {
       setCancelProblem(problemMessage(error));
@@ -100,45 +132,17 @@ export default function OrderStatus() {
     if (!problem) return <Loading>Finding your order…</Loading>;
     return (
       <OrderPage narrow>
-        {justPlaced && problem.missing ? (
-          <>
-            <PageTitle>Your order is in</PageTitle>
-            <p className="mt-4 text-xl">
-              Order <Figure>{code.toUpperCase()}</Figure> has been placed and the kitchen has it. You do not need to order again.
-            </p>
-            <p className="mt-4">
-              If you gave us an email address, your confirmation is sent there with the details of your order. Any question, call us at{" "}
-              <a href={site.phone.href} className={`${linkClass} whitespace-nowrap`}>
-                {site.phone.display}
-              </a>{" "}
-              and give the name on the order.
-            </p>
-          </>
-        ) : (
-          <>
-            <PageTitle>Your order</PageTitle>
-            <Notice tone="problem" className="mt-6">
-              {problem.message}
-            </Notice>
-            {problem.missing ? (
-              <p className="mt-4">
-                If you have an account,{" "}
-                <Link href="/account" className={linkClass}>
-                  sign in
-                </Link>{" "}
-                to see your orders. Or call us at{" "}
-                <a href={site.phone.href} className={`${linkClass} whitespace-nowrap`}>
-                  {site.phone.display}
-                </a>
-                .
-              </p>
-            ) : (
-              <Button className="mt-4" onClick={refresh}>
-                Try again
-              </Button>
-            )}
-          </>
-        )}
+        <PageTitle>Check your order</PageTitle>
+        <Notice tone="problem" className="mt-6">
+          We couldn’t confirm your order here. Check your email or call us before ordering again.
+        </Notice>
+        <p className="mt-4">
+          If you have an account, <Link href="/account" className={linkClass}>sign in</Link> to see your orders.
+          You can also call <a href={site.phone.href} className={`${linkClass} whitespace-nowrap`}>{site.phone.display}</a>.
+        </p>
+        <Button className="mt-4" onClick={refresh}>
+          Try again
+        </Button>
       </OrderPage>
     );
   }
@@ -153,6 +157,7 @@ export default function OrderStatus() {
     <OrderPage narrow>
       <PageTitle>{cancelled ? "Order canceled" : pickup ? "Thank you! Your order is in." : "Thank you! The kitchen has your order."}</PageTitle>
 
+      {problem && <Notice tone="warning" className="mt-4">We can’t update this order right now. Showing its last known status.</Notice>}
       {cancelled && (
         <Notice tone="good" className="mt-6 text-lg">
           This order has been canceled.{" "}
@@ -164,23 +169,17 @@ export default function OrderStatus() {
         </Notice>
       )}
 
-      {!cancelled && moved && (
-        <Notice tone="warning" className="mt-6">
-          The time you chose had just filled up, so we gave you the next one. Your pickup number is below.
-        </Notice>
-      )}
-
       <Panel className="mt-6 text-center">
         {pickup ? (
           <>
             <Eyebrow>Your pickup number</Eyebrow>
             <p className={`font-heading text-7xl font-bold tabular-nums leading-none sm:text-8xl ${cancelled ? "text-charcoal/40 line-through" : "text-navy"} mt-3`}>
-              {formatTime(order.time)}
+              {pickupNumber(order.time)}
             </p>
             <p className="mt-3 text-xl">
-              {formatDay(order.date)} at {formatClock(order.time)}
+              {!cancelled && "Ready at "}<strong>{formatClock(order.time)}</strong> · {formatDay(order.date)}
             </p>
-            {!cancelled && <p className="mt-3 text-xl font-bold">Give this number and your name when you pick up.</p>}
+            {!cancelled && <p className="mt-3 text-xl font-bold">Give your number and name at pickup.</p>}
           </>
         ) : order.kind === "dineIn" ? (
           <>
@@ -203,8 +202,8 @@ export default function OrderStatus() {
 
       {!cancelled && (
         <Panel className="mt-5">
-          <PanelTitle>How it is going</PanelTitle>
-          <Steps step={progress.step} />
+          <PanelTitle>Order progress</PanelTitle>
+          <Steps step={progress.step} order={order} />
           <p className="mt-3" role="status">
             {progress.line}
           </p>
@@ -223,7 +222,7 @@ export default function OrderStatus() {
                     {entry.item.quantity > 1 && <span className="font-heading tabular-nums">{entry.item.quantity} &times; </span>}
                     {itemTitle(entry.item)}
                   </p>
-                  {details && <p className="mt-1 text-base leading-snug text-charcoal/80">{details}</p>}
+                  {details && <p className="mt-1 text-base leading-snug text-charcoal/80 [overflow-wrap:anywhere]">{details}</p>}
                 </div>
                 <Money cents={entry.price} />
               </li>

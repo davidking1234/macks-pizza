@@ -4,7 +4,8 @@
  */
 
 import type { OrderItem, OrderSource, PieStage } from "./order";
-import type { OrderKind } from "./pickup-times";
+import type { ScheduleDay } from "./staff-schedule";
+import type { BoardEntry, OrderKind } from "./pickup-times";
 
 export interface BoardItem {
   id: string;
@@ -47,15 +48,18 @@ export interface BoardOrder {
   note?: string;
   /** What staff typed, when the order was typed in shorthand. */
   rawText?: string;
+  changedAfterStart?: boolean;
   items: BoardItem[];
   /** Seconds since 1970, to spot orders that have just arrived. */
   createdAt: number;
 }
 
-export interface BoardDay {
+export interface BoardDay extends ScheduleDay {
+  held: BoardEntry[];
   date: string;
   /** Goes up whenever anything on this day changes. */
   version: number;
+  settingsVersion: string;
   now: { date: string; minutes: number; pretend: boolean };
   practice: boolean;
   /** First and last pickup block, or null when closed that day. */
@@ -93,6 +97,7 @@ export function boardBlocks(day: BoardDay, options: { hideDone?: boolean } = {})
   if (day.window) {
     for (let start = day.window.firstBlock; start <= day.window.lastBlock; start += BLOCK_MINUTES) block(start);
   }
+  for (const hold of day.held) block(blockOf(hold.time)).pies += hold.pies;
   for (const order of day.orders) {
     if (order.status === "cancelled" || order.status === "pending") continue;
     const entry = block(blockOf(order.time));
@@ -123,4 +128,10 @@ export function boardCounts(day: BoardDay): { waiting: number; inOven: number; o
     }
   }
   return counts;
+}
+
+/** A paid receipt is fixed. Later edits may require a separate register adjustment. */
+export function cardDifference(order: BoardOrder): number {
+  if (!order.paid || order.paymentMethod === "register") return 0;
+  return order.items.reduce((sum, line) => sum + line.price, 0) + order.tip - order.total;
 }

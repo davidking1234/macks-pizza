@@ -4,7 +4,7 @@ export interface DaySales {
   date: string;
   orders: number;
   pies: number;
-  /** Money taken, tips included, less refunds. */
+  /** Ticket value including unpaid orders and tips, less refunds. */
   sales: number;
   tips: number;
   refunds: number;
