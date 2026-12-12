@@ -179,7 +179,7 @@ function SoldOutSection({ settings, allowed, save }: SectionProps) {
       </p>
       {!allowed && <p className="locked">You can see this list but not change it.</p>}
       <div className="actions soldout-top">
-        <b>{list.length === 0 ? "Nothing is marked sold out." : `${list.length} marked sold out.`}</b>
+        <b>{waiting > 0 ? "Updating availability…" : list.length === 0 ? "Nothing is marked sold out." : `${list.length} marked sold out.`}</b>
         {allowed && (
           <button type="button" className="btn" disabled={list.length === 0} onClick={() => change([])}>
             Clear all

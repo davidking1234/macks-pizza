@@ -424,7 +424,7 @@ export const chapters: Chapter[] = [
           <>
             <p>
               Under the box, the site shows what it understood: <b>
-                Pickup 6:40, <Who /> · 2 items
+                Pickup · <Who /> · 2 items
               </b> and the price, worked out for you.
             </p>
             <p>
@@ -448,7 +448,7 @@ export const chapters: Chapter[] = [
         body: (
           <>
             <p>
-              The order went into the 6:40 block. Tell the caller their pickup number is <b>6:40</b>.
+              The order went into the 6:40 block. Tell the caller their pickup number is <b>640</b> for 6:40 PM.
             </p>
             <p>The dollar amount next to the name is what they owe at pickup. It isn&apos;t paid yet.</p>
             <p>

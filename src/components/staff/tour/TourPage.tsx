@@ -217,9 +217,8 @@ export default function TourPage() {
           <div className="card" id="shorthand">
             <h2>Shorthand, to keep by the phone</h2>
             <p className="help">
-              What to type in the box at the bottom of the board. Put <kbd>/</kbd> between pies, then the time and the name, for example{" "}
-              <kbd>P 1/2 pep / Mp ws wd 650 Kelly</kbd>. The line under the box shows what the site understood before you add it. A word it doesn&apos;t
-              know is kept beside the name, so nothing you type is lost.
+              Type <kbd>P 1/2 pep Jones</kbd> for the next pickup. Read back the saved time and number. For a requested time, try{" "}
+              <kbd>P 1/2 pep / Mp ws wd 650 Kelly</kbd>. Put <kbd>/</kbd> between pies. Use <kbd>for Tom White</kbd> for a name that sounds like toppings. Check the preview before adding.
             </p>
             {shorthand.map((group) => (
               <div key={group.title}>

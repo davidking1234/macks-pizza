@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { api, ApiProblem, problemMessage } from "@/lib/api";
 import type { BoardDay, BoardOrder } from "@/lib/board";
 import { pieCount } from "@/lib/order";
-import { formatTime, pickupNumber, type BoardEntry } from "@/lib/pickup-times";
+import { pickupNumber, type BoardEntry } from "@/lib/pickup-times";
 import { formatMoney } from "@/lib/pricing";
 import { parseOrder, replacePickupTime, toShorthand } from "@/lib/shorthand";
 import { staffKind, staffQuote, type StaffMode } from "@/lib/staff-schedule";
@@ -115,18 +115,18 @@ export default function QuickEntry({ day, entries, stale, refresh }: Props) {
         </> : text.trim() ? (
           <>
             {hasItems && <>
-              <b>{phone ? "Pickup" : tableName(parsed.table)}{time !== undefined && !stale && ` ${formatTime(time)}`}{parsed.name && `, ${parsed.name}`}</b>
+              <b>{phone ? "Pickup" : tableName(parsed.table)}{parsed.name && ` · ${parsed.name}`}</b>
               {" · "}{count} {count === 1 ? "item" : "items"} · {pies} {pies === 1 ? "pie" : "pies"} · <b>{price}</b>
               {parsed.paid && " · PAID"}{parsed.phone && ` · Call back ${parsed.phone}`}
               {parsed.price.unsure && parsed.amountTyped === undefined && <strong className="warn"> · Check price</strong>}
-              <span className="readback">{parsed.items.map(toShorthand).join(" / ")}</span>
               {time !== undefined && !invalid && !stale && <>
-                <strong className="promise">{phone ? `Phone #${pickupNumber(time)}` : kind === "dineIn" ? "Dine-in" : "Walk-in"} · {formatClock(time)}
+                <strong className="promise">{phone ? `Phone order · #${pickupNumber(time)}` : kind === "dineIn" ? "Dine-in" : "Walk-in"} · {formatClock(time)}
                   {today ? ` · ~${time - day.now.minutes} min` : ` · ${formatDayShort(day.date)}`}</strong>
                 {quote.shared && <strong className="chip shared">SHARED, ASK NAME</strong>}
               </>}
             </>}
             {(problem || invalid || override) && <strong className="warn">{problem || invalid || override}</strong>}
+            {hasItems && <span className="readback">{parsed.items.map(toShorthand).join(" / ")}</span>}
             {alternative !== undefined && !stale && !parsed.problems.length && !uncertain &&
               <button className="suggestion" type="button" onClick={() => {
                 change(replacePickupTime(text, alternative));

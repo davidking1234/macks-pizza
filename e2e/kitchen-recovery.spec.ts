@@ -194,3 +194,26 @@ test("a full block needs deliberate phone approval but still takes a booth and a
   await expect(block).toContainText("Ward");
   await expect(page.locator(".wait-quote")).toContainText("#645");
 });
+
+test("a Friday phone quote fills the last free minute and then warns on sharing", async ({ request, page }) => {
+  for (const text of ["20 P 640 Smith", "20 P 645 Carter", "20 P 650 Kelly", "P 655 Oakes", "P 656 Flynn", "P 658 Patel", "P 659 Cole"]) {
+    await add(request, text);
+  }
+  await signIn(page, "kitchen");
+  const entry = page.getByLabel("Type an order in shorthand");
+  const preview = page.locator(".entry .preview");
+  await entry.fill("P 1/2 pep Jones");
+  await expect(preview).toContainText("#657 · 6:57 PM · ~27 min");
+  await expect(preview).toContainText("$31");
+  await expect(preview).not.toContainText("SHARED");
+  await entry.press("Enter");
+  await expect(preview).toContainText("Saved · Jones · Pickup #657");
+  await entry.fill("P Rivera");
+  await expect(preview).toContainText("#655");
+  await expect(preview).toContainText("SHARED, ASK NAME");
+  await entry.press("Enter");
+  await expect(preview).toContainText("Saved · Rivera · Pickup #655");
+  const block = page.getByRole("region", { name: "6:55 block", exact: true });
+  await expect(block.getByText("SHARED, ASK NAME")).toHaveCount(2);
+  await expect(block).toContainText("6/20 pies");
+});
