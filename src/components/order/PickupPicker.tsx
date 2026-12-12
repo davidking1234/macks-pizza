@@ -68,7 +68,7 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
         className="mt-4 min-h-12 w-full cursor-pointer rounded-md border border-navy bg-sand px-3 py-2 font-bold text-balance text-navy hover:bg-cream"
         onClick={() => onChange(day.date, firstBlock)}
       >
-        First available · <span className="whitespace-nowrap">{pickupWindowLabel(firstBlock, day)}</span>
+        First available <span className="block whitespace-nowrap sm:inline">{pickupWindowLabel(firstBlock, day)}</span>
       </button>
       <SelectField
         className="mt-4"

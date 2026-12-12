@@ -111,7 +111,7 @@ const inputClass = `block min-h-12 min-w-0 w-full max-w-full rounded-md border b
 
 interface FieldProps extends Omit<ComponentProps<"input">, "onChange"> {
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   problem?: string;
   onChange: (value: string) => void;
 }

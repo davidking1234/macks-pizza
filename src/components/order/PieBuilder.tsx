@@ -360,7 +360,12 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
               onChange={setNote}
               maxLength={NOTE_LENGTH}
               autoComplete="off"
-              hint={`Up to ${NOTE_LENGTH} characters. For quarter toppings please call ${site.phone.display}.`}
+              hint={
+                <>
+                  Up to {NOTE_LENGTH} characters. For toppings by the quarter, call{" "}
+                  <a href={site.phone.href} className="whitespace-nowrap underline">{site.phone.display}</a>.
+                </>
+              }
               problem={noteIssue}
             />
           </Panel>
