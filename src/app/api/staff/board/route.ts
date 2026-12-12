@@ -44,5 +44,11 @@ export const GET = route(async (request) => {
   if (url.searchParams.get("settings") === revision.stamp && url.searchParams.get("seenDate") === date && known !== null && Number(known) === (await dayVersion(sql, date))) {
     return { same: true, now: { date: current.date, minutes: current.minutes, pretend: current.pretend } };
   }
-  return loadDay(sql, date, current);
+  const day = await loadDay(sql, date, current);
+  // A phone number may also appear in shorthand. Leave both in the single-ticket detail.
+  for (const order of day.orders) {
+    delete order.phone;
+    delete order.rawText;
+  }
+  return day;
 });

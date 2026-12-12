@@ -96,6 +96,7 @@ export function boardBlocks(day: BoardDay, options: { hideDone?: boolean } = {})
   if (day.window) {
     for (let start = day.window.firstBlock; start <= day.window.lastBlock; start += BLOCK_MINUTES) block(start);
   }
+  for (const hold of day.held) block(blockOf(hold.time)).pies += hold.pies;
   for (const order of day.orders) {
     if (order.status === "cancelled" || order.status === "pending") continue;
     const entry = block(blockOf(order.time));

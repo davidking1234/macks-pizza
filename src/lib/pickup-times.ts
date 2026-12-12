@@ -128,16 +128,15 @@ export interface PickupAssignment {
 }
 
 /**
- * Give an online pickup order its minute when the order is placed. If the
- * block the customer chose has filled up since, use the next block that can
- * take it. Returns null when nothing is left tonight.
+ * Search forward for a suggestion or a simulated arrival. Checkout must call
+ * findPickupMinute for the selected block and ask again if that block filled.
  */
 export function assignPickupTime(
   requestedBlock: number,
   req: PickupRequest,
 ): PickupAssignment | null {
   const { settings } = req;
-  for (let b = Math.max(requestedBlock, req.firstBlock ?? 0); b <= req.lastBlock; b += settings.blockMinutes) {
+  for (let b = Math.max(requestedBlock, req.firstBlock ?? 0, blockStart(req.now + settings.pickupLeadMinutes, settings)); b <= req.lastBlock; b += settings.blockMinutes) {
     const time = findPickupMinute(b, req);
     if (time !== null) return { time, movedToLaterBlock: b !== requestedBlock };
   }

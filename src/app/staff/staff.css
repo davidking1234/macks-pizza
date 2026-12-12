@@ -413,3 +413,39 @@
 @media (prefers-reduced-motion: reduce) {
   .staff .tour-card, .staff .tour-bar span { transition: none; }
 }
+
+/* Call estimates use the full board, including tickets hidden by the kitchen. */
+.staff .wait-quote { flex: 1 0 auto; font-size: 14px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.staff .entry select { border: 1px solid var(--navy); color: var(--navy); border-radius: 6px; font-weight: 700; padding: 0 6px; background: #fff; }
+.staff .entry .over-limit { background: var(--out); }
+.staff .preview { line-height: 1.6; overflow-wrap: anywhere; max-height: 24dvh; overflow-y: auto; }
+.staff .preview .warn, .staff .preview .readback, .staff .preview .promise, .staff .preview .chip { margin-left: 12px; }
+.staff .preview .readback { color: var(--ink); }
+.staff .preview .promise { display: inline-block; color: var(--navy); font-size: 16px; font-variant-numeric: tabular-nums; }
+.staff .preview .suggestion { padding: 5px 12px; margin-left: 10px; }
+.staff .stamp { min-width: 49px; height: 35px; color: #596572; }
+.staff .row { min-height: 40px; gap: 9px; }
+.staff .meta { min-height: 28px; }
+.staff .meta:disabled, .staff .stamp:disabled { opacity: .85; }
+.staff .order.done:has(.meta .due) { opacity: .82; }
+.staff .paper-orders { display: none; }
+@media (pointer: coarse) {
+  .staff .stamp, .staff .online-toggle, .staff .meta { min-height: 44px; }
+  .staff .row { min-height: 49px; }
+}
+@media (max-width: 680px) {
+  .staff .entry { padding: 6px; }
+  .staff .entry-row { gap: 5px; }
+  .staff .entry input { font-size: 16px; padding: 9px 6px; }
+  .staff .entry select, .staff .entry button { font-size: 14px; padding: 0 6px; }
+  .staff .wait-quote { flex-basis: 100%; }
+  .staff .bar, .staff .daybar { padding: 5px 8px; gap: 4px 6px; }
+  .staff .daybar button { padding: 4px 7px; }
+  .staff .tools { margin-left: 0; }
+}
+@media print {
+  .staff:has(.paper-orders) { display: block; height: auto; overflow: visible; color: black; background: white; }
+  .staff:has(.paper-orders) > :not(.paper-orders) { display: none !important; }
+  .staff .paper-orders { display: block; font: 12pt/1.4 Arial, sans-serif; }
+  .staff .paper-orders article { break-inside: avoid; border-bottom: 1px solid; padding: 6pt 0; }
+}
