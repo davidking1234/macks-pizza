@@ -10,7 +10,7 @@ export default async function SiteHeader() {
     <header>
       {status.practice && (
         <p className="bg-amber-400 px-4 py-1 text-center text-sm text-balance font-bold text-charcoal">
-          Practice only · No real orders or charges
+          Practice site · No real orders or charges
         </p>
       )}
       {status.season.closed && status.season.banner && (
