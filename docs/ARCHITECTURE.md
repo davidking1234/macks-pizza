@@ -45,7 +45,7 @@
 ## Rate limits, email, Square hours & health
 
 - **Rate limits (`src/server/limits.ts`):** `countAttempt` limits pay attempts, table orders, sign-ups, and sign-ins per IP (and table/name). Practice DBs get 10x+ roomier order limits for family practice nights.
-- **Emails (`src/server/emails.ts`, `email-send.ts`):** Written to `emails` table first; sent via Resend when `RESEND_API_KEY` and `EMAIL_FROM` are set. Practice emails carry `[Practice]` in the subject; simulated practice orders (`note = 'practice'`) are never emailed. Cancel/reset links are scrubbed (`hideOldEmailLinks`) once sent, abandoned, or 24h old.
+- **Emails.** Queue messages in `emails` first. Delivery requires `RESEND_API_KEY` and `EMAIL_FROM`. On a practice database it also requires an exact recipient match in `PRACTICE_EMAIL_ALLOWLIST`. Practice subjects start with `[Practice]`. Simulated orders (`note = 'practice'`) stay on screen even after a reset deletes their order. The worker records `sent_at` only after provider acceptance. It hides private links on acceptance, after three failed attempts, or on the next cleanup after 24 hours. See [email recovery](MESSAGING.md#existing-email-and-future-caller-lookup).
 - **Opening hours (`src/server/square-hours.ts`):** Two-way sync with Square when keys are configured; failed pushes are recorded and retried.
 - **Health (`/api/health`):** Reports DB connectivity and categorized failure mode (wrong password, unreachable host, placeholder) without leaking credentials. Vercel has no IPv6, so `DATABASE_URL` must use Supabase's **Shared pooler in Transaction mode** (`...pooler.supabase.com:6543`).
 

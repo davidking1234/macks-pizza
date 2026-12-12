@@ -18,8 +18,9 @@ export async function saveEmail(
   email: { to: string; subject: string; body: string; orderId?: string },
 ): Promise<void> {
   await sql`
-    insert into emails (to_email, subject, body_text, order_id)
-    values (${email.to}, ${email.subject}, ${email.body}, ${email.orderId ?? null})`;
+    insert into emails (to_email, subject, body_text, order_id, screen_only)
+    values (${email.to}, ${email.subject}, ${email.body}, ${email.orderId ?? null},
+      exists (select 1 from orders where id = ${email.orderId ?? null} and note = 'practice'))`;
 }
 
 export interface EmailOrder {

@@ -89,6 +89,7 @@ belongs in this repository.
 | `SQUARE_ENVIRONMENT` | `production` on the live site only; leave unset on the practice site |
 | `SQUARE_LOCATION_ID` | Optional; the active location is found by itself |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Email service key and the address emails come from. Until both are set, emails are saved for staff to read but not sent |
+| `PRACTICE_EMAIL_ALLOWLIST` | Optional comma-separated test addresses. Practice sends only to these exact addresses. Leave empty to keep all practice email on screen. Live ignores this setting. |
 | `NEXT_PUBLIC_SITE_URL` | The site's public address, once the real domain points here |
 
 ## Before going live

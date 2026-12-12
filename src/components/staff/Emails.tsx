@@ -14,6 +14,7 @@ interface Email {
   body: string;
   createdAt: string;
   sent: boolean;
+  screenOnly: boolean;
   /** Why it did not go out, when sending failed. */
   problem?: string;
 }
@@ -31,11 +32,11 @@ export default function Emails() {
       {emails && !sending && (
         <div className="notice">
           {practice
-            ? "This is the practice site: nothing here is really sent. These are the emails customers would have received."
+            ? "This is the practice site. Emails are saved here and won’t be sent."
             : "The email service is not connected yet, so these emails are kept here but not sent to customers."}
         </div>
       )}
-      {emails && sending && practice && <div className="notice">Emails from the practice site are really sent, with [Practice] at the start of the subject.</div>}
+      {emails && sending && practice && <div className="notice">Only approved test addresses can receive practice emails. The subject starts with [Practice].</div>}
       <div className="page">
         <div className="inner">
           <div className="card">
@@ -64,12 +65,12 @@ export default function Emails() {
                         <span className="to">To {email.to}</span>
                         <span className="when">
                           {formatStamp(email.createdAt)}
-                          {sending && (email.sent ? " · sent" : email.problem ? " · not sent" : " · waiting to send")}
+                          {sending && (email.sent ? " · sent" : email.screenOnly ? " · saved here only" : email.problem ? " · couldn’t confirm" : " · waiting to send")}
                         </span>
                       </button>
                       {isOpen && email.problem && (
                         <p className="error" role="alert">
-                          This email could not be sent. {email.problem}
+                          {email.problem}
                         </p>
                       )}
                       {isOpen && <div className="email-body">{email.body}</div>}
