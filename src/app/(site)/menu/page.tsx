@@ -12,9 +12,9 @@ export default function MenuPage() {
           src="/photos/tossing-dough.jpg"
           alt="Tossing pizza dough in the kitchen at Mack's"
           fill
-          priority
+          preload
           sizes="100vw"
-          className="object-cover opacity-50"
+          className="object-cover opacity-40"
         />
         <h1 className="relative px-4 text-center text-4xl font-bold sm:text-6xl">Mack&rsquo;s Menu</h1>
       </section>

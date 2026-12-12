@@ -39,6 +39,19 @@ test("the practice site says clearly that it is not the real one", async ({ page
   await expect(page.getByText(/practice site/i).first()).toBeVisible();
 });
 
+test("menu size works by keyboard and tap on a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/menu");
+  const traditional = page.getByRole("listitem").filter({ hasText: "Traditional Pie" });
+  await expect(traditional).toContainText("$28");
+  await page.getByRole("radio", { name: "Large Pie" }).press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "My Pie" })).toBeChecked();
+  await expect(traditional).toContainText("$15");
+  await page.getByRole("radio", { name: "Gluten Free" }).check();
+  await expect(traditional).toContainText("$12");
+  await expect(page.getByText(/kitchen that uses wheat flour/)).toBeVisible();
+});
+
 test("closing for the season shows on the website, and opening brings ordering back", async ({ browser, page }) => {
   const boss = await staff(browser);
   await startNight(boss.request, { minutes: at(10) });
