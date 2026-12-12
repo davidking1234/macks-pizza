@@ -4,8 +4,7 @@ Website, online ordering and kitchen order board for Mack's Pizza, 8301 3rd
 Avenue, Stone Harbor, NJ. It replaces the DineEngine site and works with the
 restaurant's existing Square account.
 
-`AGENTS.md` holds the ordering rules, the decisions made with the owners and
-how the code is organised. Read it before changing anything.
+Read [AGENTS.md](AGENTS.md) before changing the code. See the [ordering rules](docs/ORDERING-RULES.md), [call desk examples](docs/SHORTHAND.md), [shift and outage card](docs/OPERATIONS.md) and [architecture](docs/ARCHITECTURE.md). The [Friday review](docs/FRIDAY-REVIEW.md) tracks rehearsal results and launch decisions.
 
 ## What is here
 

@@ -1,6 +1,6 @@
 # Ordering Rules, Shorthand & Product Decisions
 
-Source: family requirements (`docs/reference/ordering-requirements.docx`) and owner answers on December 9–11, 2026. Logic lives in `src/lib/` (`pickup-times.ts`, `pricing.ts`, `shorthand.ts`, `order-check.ts`) and is applied by `src/server/orders.ts`.
+Source: family requirements (`docs/reference/ordering-requirements.docx`) and owner answers on December 9–12, 2026. This page describes the local release candidate. See [Friday review](FRIDAY-REVIEW.md) for open decisions. Logic lives in `src/lib/` (`pickup-times.ts`, `pricing.ts`, `shorthand.ts`, `order-check.ts`) and is applied by `src/server/orders.ts`.
 
 ## The business
 
@@ -13,25 +13,30 @@ Source: family requirements (`docs/reference/ordering-requirements.docx`) and ow
 
 Today every order is typed into one shared Google Doc that all kitchen devices watch: five-minute blocks (11:35 to 9:20), one shorthand line per pie (`P 1/2 pep`, `Mp ga`), last line carrying time, name or table, and amount due. Staff stamp each pie IN (in the oven) and OUT (done). `/staff` keeps this look and speed, with online orders arriving by themselves.
 
-1. **Pick-up:** Online customers and phone orders entered by staff. Has a name and a pickup time to the minute. That minute is the customer's "number" (required to pick up). Online orders pay by card; phone orders pay at pickup. Staff may give a phone order any time, even one that is taken or full.
+1. **Pick-up:** Online customers and phone orders entered by staff. Has a name and a pickup time to the minute. That minute is the customer's "number" (required to pick up). Online orders pay by card; phone orders pay at pickup. Staff may agree on a specific eligible pickup minute, even one that is taken. Exceeding capacity takes a separate confirmation.
 2. **Dine-in (`/t/<table>`):** Has a table number and no time choice. Today staff take the order and the party pays at the register or on a Square terminal at the table; later customers can order/pay from their phone.
 3. **Walk-in (`/counter`):** Ordered at the counter for takeout; table is `"counter"`. Cash always means ordering face to face.
 
 ## Timing & block rules (all staff settings)
 
-- Online customers choose a five-minute block starting no sooner than 10 minutes from now. When placed, the order gets the first free minute in that block (choose 5:15, get 5:16 if 5:15 is taken), and the customer is told that number. If the block filled up meanwhile, the next block is used.
-- Every pie counts toward a block's maximum: pickup, dine-in, and walk-in, with Large, My Pie, and Gluten Free each counting as 1. A pickup order may not push a block past the maximum.
-- Defaults for pies per block: Monday–Thursday 10, Friday–Saturday 20, Sunday 15 (editable in Settings).
-- Each pickup order normally holds its own minute (five orders per block). If those total fewer than the sharing threshold (15 on weekends), online orders share minutes until that threshold is reached (owner confirmed Dec 10, 2026). On screen these settings are called **"Most pies"** and **"Share numbers until"** (never "minimum"). Orders sharing a minute are tagged **`SHARED, ASK NAME`** on the board, and customers are told to give their number and name.
-- Dine-in and walk-in orders ignore the block maximum and are slotted 10 minutes from now (requirements doc said 5; owner chose 10; it is a setting).
-- Staff can remove individual five-minute blocks from what online customers are offered.
+- Use the clock at the shop in Stone Harbor, including the simulated clock on Practice Night. The day above the board is the day being booked. A phone order for another day uses that day’s hours. No new orders on past days. The clock works in whole minutes. At 6:30, even at 6:30:59, a ten-minute lead starts at 6:40. Do not promise a full ten elapsed minutes to the second.
+- Each block runs from its yellow minute through the next four minutes. A 6:55 block holds 6:55 through 6:59. Start at the first block on or after opening plus the opening buffer. Stop at the last block starting at or before closing minus the closing buffer. Both buffers default to five minutes. Never use a minute at or after closing. If the lead ends at 6:43, check 6:43 and 6:44 before moving on.
+- Every Large, My Pie and Gluten Free counts once, including table and walk-in pies. Salads and drinks use no pie space. A sides-only pickup still needs a number. Count completed tickets and active payment holds. Canceling releases the space. A pending checkout reserves capacity without sending the kitchen a ticket.
+- Defaults for **Most pies** and **Share numbers until** are 10 and 8 Monday through Thursday, 20 and 15 Friday and Saturday, and 15 and 11 Sunday. Check Settings for changes. Pickup and in-person leads default to ten minutes each. The later family decision replaces the five-minute table lead in the original Word document.
+- For a phone call, type `P 1/2 pep Jones`. Check the preview. Starting with the first eligible minute, skip a block if the whole order won’t fit. Never split it. Try unused pickup minutes in that block first. If all eligible minutes are taken, share only if the block has fewer pies **before this order** than the sharing threshold and the order fits the maximum. Pick the minute with the fewest pickup pies, breaking ties earlier. Tables and walk-ins do not claim numbers. **SHARED, ASK NAME** means check both number and name.
+- In Auto, a name, callback number or pickup time means phone pickup and requires a name. A table code means dine-in. Bare items mean walk-in. Select Walk-in for a named counter order. Tables and walk-ins are due after the in-person lead during service today even in a full block. They increase the workload used for later calls. The kitchen must still be open when they are due.
+- For a requested time type `P 715 Jones`. An exact time may share even above the automatic sharing threshold. If it exceeds the pie limit, talk to the kitchen, then choose **Review** and **Add over limit**. A past, too-early or out-of-hours time never qualifies for this override. Use the offered time or edit the request. No historical correction permission has been added.
+- Tell callers the number from **Saved**. A preview does not hold a number. If another order takes it before saving, recheck the new suggestion. If there is no reply, keep the entry open and retry the same ticket. See the [outage card](OPERATIONS.md).
+- Online customers pick an available window up to the configured advance limit. The same rules select an exact minute within it when they pay. If the window fills, ask them to choose again before charging. Closing blocks to online orders does not close phone orders. A wait estimate holds no space.
+- Editing a pickup at its original time does not restart the lead. Increases recheck capacity without counting the old ticket twice. Moving a pickup rechecks the new time. Reopen handed-over tickets before editing. Check changes with the kitchen after IN. A changed paid ticket does not adjust a card charge. Compare its original payment, refunds and any register adjustments.
+- Saving shorter hours in staff Settings warns about affected orders or holds. Review them individually. Saving hours never automatically moves, cancels or refunds a ticket. Check external Square hours changes separately.
 
 ## Shorthand & seating
 
 Staff type phone orders in kitchen shorthand; `shorthand.ts` turns each line into a priced order.
 
 - Pies typed on one line split at each `/` (`entryLines` in `shorthand.ts`, shared by board preview and server), with or without spaces around `/`, while `1/2` and `1/4` stay whole.
-- The reader never refuses a line: unknown words become the customer name or a note.
+- Check the readback, especially names that look like toppings. Use `for Tom White` to make the name clear. Some conflicts block Add. See [shorthand examples](SHORTHAND.md).
 - Unpriced combinations (quarters) are estimated and flagged for staff; a staff-typed amount (`$56`) overrides ours.
 - Ricotta and garlic on a white pie are not charged.
 - **Seating:** booths `b1`–`b4`, tables `t1`–`t4`, `c1`–`c4`, outside `o1`–`o4`.
@@ -43,7 +48,7 @@ Staff type phone orders in kitchen shorthand; `shorthand.ts` turns each line int
   - White pie garlic/seasoning pairs: `yy` (both), `yn` (garlic only), `ny` (seasoning only)
   - Free text examples: `cut in 10`, `quarter broc quarter mb`, `to go`
 
-## Agreed product decisions (December 9–11, 2026)
+## Product decisions through December 12, 2026
 
 ### Online ordering
 
@@ -68,7 +73,7 @@ Staff type phone orders in kitchen shorthand; `shorthand.ts` turns each line int
 - **Employee:** View board, stamp IN/OUT, enter/change/cancel orders, remove pickup blocks from online ordering, mark items sold out.
 - **Manager:** Everything above plus hours, pies per block, and lead times.
 - **Admin:** Everything above plus refunds, logins, table/counter switches, season mode, and reports.
-- **No printing:** Online orders appear on the board only.
+- **No automatic ticket printing.** Online orders appear on the board. Managers and admins can print a snapshot of open orders for emergency use.
 
 ### Visual design (parked until redesign)
 
