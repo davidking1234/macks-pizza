@@ -18,7 +18,7 @@ import { RESTAURANT_TIME_ZONE } from "@/lib/time";
 import { now as clockNow, setPretendTime } from "./clock";
 import type { Db, Sql, Tx } from "./db";
 import { confirmationEmail, saveEmail } from "./emails";
-import { boardLines, closedBlocksOn, logActivity, TABLES } from "./orders";
+import { boardLines, closedBlocksOn, lockService, logActivity, TABLES } from "./orders";
 import { hashToken, newCode } from "./passwords";
 import { getSettings, updateSettings } from "./settings";
 
@@ -251,7 +251,7 @@ async function runKitchen(sql: Db, date: string, minute: number, instant: Date):
       and i.in_at + make_interval(mins => ${bake}) <= ${instant}`;
   await sql`
     update orders o
-    set status = 'done', done_at = now(), paid = true, payment_method = coalesce(o.payment_method, 'register')
+    set status = 'done', done_at = ${instant}, paid = true, payment_method = coalesce(o.payment_method, 'register')
     where o.service_date = ${date} and o.status = 'open'
       and o.time_min + 2 + abs(hashtext(o.id::text)) % 6 <= ${minute}
       and not exists (select 1 from order_items i where i.order_id = o.id and i.pies > 0 and i.stage <> 'out')`;
@@ -294,6 +294,8 @@ export async function simulate(sql: Sql): Promise<void> {
     const [locked] = await tx<{ sim: SimState | null }[]>`select sim from practice_clock where enabled for update skip locked`;
     const state = locked?.sim;
     if (!state) return;
+    const current = await clockNow(tx);
+    if (!current.pretend) return;
     if (state.date !== current.date || state.minute > current.minutes) {
       // The clock was moved to another day or backwards: start from here.
       state.date = current.date;
@@ -354,10 +356,16 @@ export async function startPracticeNight(sql: Sql, input: StartInput): Promise<v
  * like on the board. Returns false when there is no room left today.
  */
 export async function sendPracticeOnlineOrder(sql: Sql, origin = "", name = "Dana Whitman"): Promise<boolean> {
-  const [clock] = await sql<{ enabled: boolean }[]>`select enabled from practice_clock`;
-  if (!clock?.enabled) return false;
-  const current = await clockNow(sql);
-  const settings = await getSettings(sql);
+  return sql.begin(async tx => {
+    const seen = await clockNow(tx);
+    if (!seen.practice) return false;
+    const { current, settings } = await lockService(tx, seen.date);
+    if (!current.practice || current.date !== seen.date || !settings.onlineOrdering) return false;
+    return insertPracticePickup(tx, origin, name, current, settings);
+  });
+}
+
+async function insertPracticePickup(sql: Tx, origin: string, name: string, current: Awaited<ReturnType<typeof clockNow>>, settings: Settings) {
   const window = pickupWindow(settings, current.date);
   if (!window) return false;
   const items = parseOrder("P pep\nP ½ mush on").items;

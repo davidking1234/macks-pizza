@@ -280,7 +280,7 @@ async function capacityRows(sql: Db, from: string, to = from, heldOnly = false) 
 }
 
 /** Take all booking decisions in day order. Re-read clock and settings after waiting. */
-async function lockService(tx: Tx, date: string) {
+export async function lockService(tx: Tx, date: string) {
   await tx`insert into day_state (service_date) values (${date}) on conflict do nothing`;
   await tx`select 1 from day_state where service_date = ${date} for update`;
   await tx`select 1 from settings for share`;
@@ -1014,10 +1014,11 @@ async function applyRefund(sql: Sql, seen: OrderRow, request: RefundRequest): Pr
     }
     await sql.begin(async (tx: Tx) => {
       await tx`select 1 from day_state where service_date = ${row.service_date} for update`;
+      const cancelledAt = cancel ? (await clockNow(tx)).instant : null;
       const [recorded] = await tx`
         update orders set refunded_cents = refunded_cents + ${amountCents},
           status = ${cancel ? "cancelled" : row.status},
-          cancelled_at = case when ${cancel} then coalesce(cancelled_at, now()) else cancelled_at end,
+          cancelled_at = case when ${cancel} then coalesce(cancelled_at, ${cancelledAt}::timestamptz) else cancelled_at end,
           payment_claim_until = null, pending_refund_cents = null, pending_refund_cancel = null, updated_at = now()
         where id = ${row.id} and payment_claim_until = ${until} and refunded_cents = ${row.refunded_cents} returning id`;
       if (!recorded) throw new ApiError(409, "This order has changed. Please check it again.");
