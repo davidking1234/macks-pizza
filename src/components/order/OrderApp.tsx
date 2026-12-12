@@ -22,6 +22,7 @@ import { useCart } from "./cart-store";
 import CartLines, { cartProblem } from "./CartLines";
 import Checkout, { type CheckoutForm } from "./Checkout";
 import OrderMenu from "./OrderMenu";
+import { estimate, usePickupTimes } from "./PickupEstimate";
 import PieBuilder from "./PieBuilder";
 import SliceBuilder from "./SliceBuilder";
 import { Button, linkClass, Loading, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle } from "./ui";
@@ -257,12 +258,7 @@ function OrderSteps({ where, start, root }: { where: OrderWhere; start?: ShopSta
 
   function placed(order: PlacedOrder) {
     setLines([]);
-    router.push(`/order/${order.code}?k=${encodeURIComponent(order.token)}${order.movedToLaterBlock ? "&moved=1" : ""}`);
-  }
-
-  function alreadyPlaced(code: string) {
-    setLines([]);
-    router.push(`/order/${code}?placed=1`);
+    router.replace(`/order/${order.code}#k=${encodeURIComponent(order.token)}`);
   }
 
   if (view === "pie") {
@@ -326,7 +322,6 @@ function OrderSteps({ where, start, root }: { where: OrderWhere; start?: ShopSta
         onEdit={edit}
         onBack={goBack}
         onPlaced={placed}
-        onAlreadyPlaced={alreadyPlaced}
       />
     );
   }
@@ -411,14 +406,16 @@ function MenuView({
   const pies = cartPies(lines);
   const count = cartCount(lines);
   const total = cartTotal(lines);
+  const forecast = usePickupTimes(kind === "pickup" && look.customer !== undefined ? (count ? pies : 1) : null);
+  const wait = forecast?.times ? estimate(forecast.times) : forecast?.problem ? "Can’t check the wait. Try again at checkout." : "Checking pickup times…";
   const piesFull = look.maxPies !== null && pies >= look.maxPies;
   return (
     <OrderPage>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div>
           <PageTitle>{titles[kind]}</PageTitle>
-          <p className="mt-2 text-xl">
-            {where.kind === "pickup" && <>Pick up at {site.address.street}. Pay by card when you order.</>}
+          <p className="mt-2 text-lg">
+            {where.kind === "pickup" && <>{site.address.street} · Pay online by card</>}
             {where.kind === "dineIn" && (
               <>
                 You are at <strong>{tableName(where.table)}</strong>. {look.payOnPhone ? "Pay by card when you order." : "Order here and pay your server."}
@@ -426,13 +423,14 @@ function MenuView({
             )}
             {where.kind === "walkIn" && <>For takeout. Pay by card when you order.</>}
           </p>
+          {kind === "pickup" && <p className="mt-2 font-bold text-navy" role="status">{wait}</p>}
         </div>
         {/* Who is signed in is not known until the server answers: the link keeps its place meanwhile. */}
         <Link href="/account" className={`${linkClass} mt-2 whitespace-nowrap ${look.customer === undefined ? "invisible" : ""}`}>
           {look.customer ? "My account" : "Sign in"}
         </Link>
       </div>
-      {look.practice && <p className="mt-3 text-base italic text-charcoal/75">Practice site: orders and payments here are pretend.</p>}
+      {look.practice && <p className="mt-3 text-base italic text-charcoal/75">Practice only. No real orders or payments.</p>}
       {again && lines.length > 0 && (
         <Notice tone="good" className="mt-4">
           {again === "some"
@@ -441,7 +439,7 @@ function MenuView({
         </Notice>
       )}
 
-      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_23rem]">
+      <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1fr)_23rem]">
         <OrderMenu mode={mode} soldOut={look.soldOut} lines={lines} piesFull={piesFull} maxPies={look.maxPies} onChange={onLines} onPie={onPie} onSlice={onSlice} />
 
         <aside className="hidden lg:block" aria-label="Your order">
@@ -473,7 +471,8 @@ function MenuView({
         {added}
       </p>
       {count > 0 && (
-        <div className="sticky bottom-0 z-10 -mx-4 mt-8 border-t border-navy/20 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
+        <div className="sticky bottom-0 z-10 -mx-4 mt-8 border-t border-navy/20 bg-cream px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 lg:hidden">
+          {kind === "pickup" && <p className="mb-2 text-center text-base leading-tight text-navy">{wait}</p>}
           <Button className="w-full justify-between" onClick={onCheckout}>
             <span>
               Review order <span className="font-heading tabular-nums">({count})</span>

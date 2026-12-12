@@ -22,7 +22,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="Privacy"
-      updated="December 9, 2026"
+      updated="December 12, 2026"
       lead={<>What {site.name} collects when you use this website or order online, what we do with it, and the choices you have.</>}
     >
       <LegalSection number={1} title="Who we are">
@@ -103,6 +103,10 @@ export default function Privacy() {
         <LegalList>
           <li>If you sign in to an account, one cookie keeps you signed in. It holds a random code, not your details.</li>
           <li>Your browser remembers what is in your cart, and which table you are at if you scanned a table&rsquo;s code.</li>
+          <li>
+            During checkout your browser saves a private order code so you can check whether your order went through if you lose your
+            connection. It clears the code when the site confirms your order or tells you the payment was declined.
+          </li>
           <li>We set no advertising or tracking cookies.</li>
           <li>
             Two parts of the site come from other companies, which may set their own cookies under their own privacy policies: the card form

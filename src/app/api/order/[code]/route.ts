@@ -5,11 +5,11 @@ import { currentCustomer, readJson, route } from "@/server/request";
 
 type Context = { params: Promise<{ code: string }> };
 
-/** An order for its customer. Needs ?k= from the confirmation link, or the customer's account. */
+/** An order for its customer. Accept old emailed links as well as the private header and signed-in accounts. */
 export const GET = route<Context>(async (request, context) => {
   const { code } = await context.params;
   const customer = await currentCustomer();
-  const token = new URL(request.url).searchParams.get("k") ?? undefined;
+  const token = request.headers.get("X-Order-Key") ?? new URL(request.url).searchParams.get("k") ?? undefined;
   // A signed-in customer opening their order's own link adds it to their account.
   if (customer && token) await claimOrder(db(), code, token, customer.id);
   return { order: await getCustomerOrder(db(), code, { token, customerId: customer?.id }) };

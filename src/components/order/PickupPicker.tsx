@@ -3,7 +3,7 @@
 /** Choosing the pickup day and time from what the kitchen has room for. */
 
 import type { PickupDay, PickupTimes } from "@/lib/customer-api";
-import { formatClock } from "@/lib/time";
+import { pickupWindowLabel } from "./PickupEstimate";
 import { Choice, Notice, SelectField } from "./ui";
 
 const reasons: Record<NonNullable<PickupDay["reason"]>, string> = {
@@ -39,6 +39,7 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
   if (!times.open || !day) {
     return <Notice tone="warning">{times.message ?? "There are no pickup times left in the next few days. Please call us to order."}</Notice>;
   }
+  const firstBlock = day.blocks[0];
   const chosenBlock = block !== undefined && day.blocks.includes(block) ? block : undefined;
 
   return (
@@ -54,7 +55,7 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
               checked={entry.date === day.date}
               disabled={entry.blocks.length === 0}
               onChange={() => onChange(entry.date, undefined)}
-              className="flex-col items-start justify-center"
+              className="min-w-0 flex-col items-start justify-center gap-0 px-2 leading-tight"
             >
               <span className="font-bold">{index === 0 ? "Today" : index === 1 ? "Tomorrow" : formatWeekday(entry.date)}</span>
               <span className="text-base opacity-85">{entry.reason ? reasons[entry.reason] : index < 2 ? formatDate(entry.date) : formatMonthDay(entry.date)}</span>
@@ -62,17 +63,24 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
           ))}
         </div>
       </fieldset>
+      <button
+        type="button"
+        className="mt-4 min-h-12 w-full cursor-pointer rounded-md border border-navy bg-sand px-3 py-2 font-bold text-navy hover:bg-cream"
+        onClick={() => onChange(day.date, firstBlock)}
+      >
+        First available · {pickupWindowLabel(firstBlock, day)}
+      </button>
       <SelectField
         className="mt-4"
         label="Time"
         value={chosenBlock === undefined ? "" : String(chosenBlock)}
         onChange={(value) => onChange(day.date, value === "" ? undefined : Number(value))}
-        hint="Times are five minutes apart. When you order you get your own pickup number to the minute, such as 5:16 for 5:15."
+        hint="Choose a pickup window. We’ll confirm your exact time and pickup number when you order."
       >
         <option value="">Choose a time</option>
         {day.blocks.map((entry) => (
           <option key={entry} value={entry}>
-            {formatClock(entry)}
+            {pickupWindowLabel(entry, day)}
           </option>
         ))}
       </SelectField>

@@ -66,3 +66,43 @@ export function useCart(name: CartName): { lines: CartLine[] | null; setLines: (
   const setLines = useCallback((next: CartLine[]) => saveCart(name, next), [name]);
   return { lines, setLines };
 }
+
+/**
+ * Keep just the private lookup key through a lost response, reload or second
+ * tab. Never put card data, the payment token or contact details in storage.
+ * Only an authoritative refusal or receipt retires the key.
+ */
+const localKeys = new Map<CartName, string>();
+
+export function checkoutKey(name: CartName): string | null {
+  if (localKeys.has(name)) return localKeys.get(name)!;
+  try {
+    return localStorage.getItem(`macks-checkout-${name}`);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberCheckout(name: CartName, key: string | null) {
+  const storage = `macks-checkout-${name}`;
+  localKeys.delete(name);
+  try {
+    if (key) localStorage.setItem(storage, key);
+    else localStorage.removeItem(storage);
+  } catch {
+    if (key) localKeys.set(name, key);
+  }
+}
+
+/** Serialize payment across tabs and reject a stale checkout after a cart change. */
+export async function withCheckout(name: CartName, lines: CartLine[], submit: () => Promise<void>) {
+  const place = async () => {
+    if (read(name) !== lines) throw new Error("Your order changed in another tab. Please check it before continuing.");
+    await submit();
+  };
+  if (!navigator.locks) return place();
+  await navigator.locks.request(`macks-order-${name}`, { ifAvailable: true }, async (lock) => {
+    if (!lock) throw new Error("Your order is being placed in another tab. Please check there first.");
+    await place();
+  });
+}

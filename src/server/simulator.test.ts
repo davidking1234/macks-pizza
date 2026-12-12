@@ -82,7 +82,7 @@ describe("the practice night", () => {
     const [mail] = await sql<{ to_email: string; subject: string; body_text: string }[]>`select to_email, subject, body_text from emails where order_id = ${added[0].id}`;
     expect(mail.to_email).toBe("dana.whitman@example.com");
     expect(mail.subject).toContain("pickup number");
-    const link = /https:\/\/practice\.example\/order\/([A-Z0-9]+)\?k=(\S+)/.exec(mail.body_text);
+    const link = /https:\/\/practice\.example\/order\/([A-Z0-9]+)#k=(\S+)/.exec(mail.body_text);
     expect(link).not.toBeNull();
     const [row] = await sql<{ code: string }[]>`select code from orders where id = ${added[0].id}`;
     expect(link![1]).toBe(row.code);
