@@ -47,8 +47,10 @@ function specialtyOf(id: string | undefined) {
 /** Whether the part of the pie a topping lands on is red or white. */
 function baseUnder(pie: PieItem, portion: "whole" | "left" | "right"): PieBase {
   const style = portion === "left" ? pie.left : portion === "right" ? pie.right : undefined;
-  if (style?.specialty) return specialtyOf(style.specialty)?.base ?? pie.base;
+  // The Crest can be ordered red or white. Respect the chosen half before
+  // falling back to the menu's standard recipe.
   if (style?.base) return style.base;
+  if (style?.specialty) return specialtyOf(style.specialty)?.base ?? pie.base;
   return pie.base;
 }
 
