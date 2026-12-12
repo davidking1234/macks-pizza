@@ -425,3 +425,21 @@ describe("Friday call desk and shared kitchen capacity", () => {
     expect(edit.items[0].item).toMatchObject({ toppings: [], notes });
   });
 });
+
+it("requires renewed approval if another caller books before shortened hours are saved", async () => {
+  const { updateSettingsAs, getSettings } = await import("./settings");
+  const close = { specialDays: [{ date: FRIDAY, hours: null }] };
+  const save = (reviewed?: string) => updateSettingsAs(sql, "admin", "Bob", close, reviewed);
+  await placeOnlineOrder(sql, online());
+  const first = await save().catch(error => error);
+  expect(first).toMatchObject({ status: 409, extra: { review: expect.any(String) } });
+  expect((await getSettings(sql)).specialDays).toHaveLength(0);
+  await createStaffOrder(sql, { actor: employee, text: "P 705 Jones" });
+  const second = await save(first.extra.review).catch(error => error);
+  expect(second).toMatchObject({ status: 409, message: expect.stringMatching(/^2 orders/) });
+  await save(second.extra.review);
+  const day = await loadDay(sql, FRIDAY);
+  expect(day.window).toBeNull();
+  expect(day.orders).toHaveLength(2);
+  expect(day.orders.some(order => order.paid && order.status === "open")).toBe(true);
+});

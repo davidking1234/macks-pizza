@@ -1,4 +1,7 @@
-import { checkSettings, mergeSettings, settingsAllowed, SettingsProblem, type Settings, type SettingsRole } from "@/lib/settings";
+import { now } from "./clock";
+import { hashToken } from "./passwords";
+import { blockOf } from "@/lib/board";
+import { checkSettings, hoursOn, pickupWindow, mergeSettings, settingsAllowed, SettingsProblem, type Settings, type SettingsRole } from "@/lib/settings";
 import type { Db, Sql } from "./db";
 import { ApiError, bad } from "./errors";
 
@@ -24,7 +27,7 @@ export async function updateSettings(sql: Db, changes: Partial<Settings>): Promi
 }
 
 /** Saves settings sent from a staff screen, if this role may change them. */
-export async function updateSettingsAs(sql: Db, role: SettingsRole, actor: string, changes: Record<string, unknown>): Promise<Settings> {
+export async function updateSettingsAs(sql: Db, role: SettingsRole, actor: string, changes: Record<string, unknown>, reviewed?: string): Promise<Settings> {
   const allowed = settingsAllowed(role);
   for (const key of Object.keys(changes)) {
     if (!allowed.has(key as keyof Settings)) {
@@ -38,9 +41,37 @@ export async function updateSettingsAs(sql: Db, role: SettingsRole, actor: strin
     if (error instanceof SettingsProblem) throw bad(error.message);
     throw error;
   }
-  const next = await updateSettings(sql, checked);
-  await sql`
-    insert into activity (actor, action, detail)
-    values (${actor}, 'changed settings', ${sql.json({ changed: Object.keys(checked) } as never)})`;
-  return next;
+  const save = async (tx: Db) => {
+    // Booking transactions take a shared lock here through ticket insertion.
+    // The second click must cover exactly the commitments the manager saw.
+    await tx`select 1 from settings for update`;
+    if (["weeklyHours", "specialDays", "season", "firstPickupAfterOpenMinutes", "lastPickupBeforeCloseMinutes"].some(key => key in checked)) {
+      const before = await getSettings(tx);
+      const after = { ...before, ...checked };
+      const current = await now(tx);
+      type PromiseRow = { id: string; day: string; minute: number; kind: string };
+      const orders = await tx<PromiseRow[]>`
+        select id, service_date::text as day, time_min as minute, kind from orders
+        where status in ('open', 'pending') and service_date >= ${current.date} order by service_date, id`;
+      const fits = (config: Settings, { day, minute, kind }: PromiseRow) => {
+        const hours = hoursOn(config, day);
+        if (!hours || minute < hours.open || minute >= hours.close) return false;
+        if (kind !== "pickup") return true;
+        const window = pickupWindow(config, day);
+        return window && blockOf(minute) >= window.firstBlock && blockOf(minute) <= window.lastBlock;
+      };
+      const affected = orders.filter(order => fits(before, order) && !fits(after, order));
+      const review = hashToken(JSON.stringify([checked, affected]));
+      if (affected.length && reviewed !== review) {
+        const days = [...new Set(affected.map(order => order.day))].join(", ");
+        throw new ApiError(409, `${affected.length} ${affected.length === 1 ? "order or hold falls" : "orders or holds fall"} outside these hours on ${days}. Check Orders and contact affected customers. Saving won’t move or refund them.`, { review });
+      }
+    }
+    const next = await updateSettings(tx, checked);
+    await tx`
+      insert into activity (actor, action, detail)
+      values (${actor}, 'changed settings', ${tx.json({ changed: Object.keys(checked) } as never)})`;
+    return next;
+  };
+  return "begin" in sql ? sql.begin(save) : save(sql);
 }

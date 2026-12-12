@@ -19,8 +19,8 @@ export const GET = route(async () => {
  */
 export const POST = route(async (request) => {
   const user = await requireStaff();
-  const body = await readJson(request);
-  const settings = await updateSettingsAs(db(), user.role, user.name, body);
+  const { reviewed, ...body } = await readJson(request);
+  const settings = await updateSettingsAs(db(), user.role, user.name, body, typeof reviewed === "string" ? reviewed : undefined);
   // Square holds the shop's weekly hours too, so pass a change on to it.
   const square = "weeklyHours" in body ? await pushSquareHoursIfConnected(db()) : undefined;
   // The public pages show the season and hours, so rebuild them now.
