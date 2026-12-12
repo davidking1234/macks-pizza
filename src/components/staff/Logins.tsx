@@ -94,7 +94,7 @@ export default function Logins() {
 
   return (
     <StaffFrame>
-      <div className="page">
+      <div className="page staff-details">
         <div className="inner">
           {handout && (
             <div className="card handout" role="status">

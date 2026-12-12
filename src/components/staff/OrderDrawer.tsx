@@ -81,7 +81,7 @@ export default function OrderDrawer({
   return (
     <div className="scrim" onClick={onClose}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label="Order" onClick={(event) => event.stopPropagation()}>
-        <div className="actions" style={{ justifyContent: "space-between" }}>
+        <div className="drawer-heading">
           <h2>
             {order ? `${formatTime(order.time)} ${order.table && order.table !== "counter" ? order.table.toUpperCase() : (order.name ?? "Walk-in")}` : "Order"}
           </h2>
@@ -152,7 +152,7 @@ export default function OrderDrawer({
                   </span>
                   <textarea className="input" value={text} onChange={(event) => { setText(event.target.value); setOverride(false); setProblem(""); }} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                 </label>
-                <div className="actions">
+                <div className="actions order-actions">
                   <button type="button" className="btn primary" disabled={readOnly || busy || text.trim() === "" || text === order.shorthand} onClick={() => act({ action: "edit", text })}>
                     Save changes
                   </button>

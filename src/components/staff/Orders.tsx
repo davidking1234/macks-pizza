@@ -88,16 +88,18 @@ export default function Orders() {
 
   return (
     <StaffFrame>
-      <div className="daybar">
+      <div className="daybar orders-day">
         {!search && date && (
           <>
-            <button type="button" aria-label="Day before" onClick={() => setPicked(addDays(date, -1))}>
-              ‹
-            </button>
-            <span className="day">{isToday ? `Today, ${formatDay(date)}` : formatDay(date)}</span>
-            <button type="button" aria-label="Day after" onClick={() => setPicked(addDays(date, 1))}>
-              ›
-            </button>
+            <div className="day-stepper">
+              <button type="button" aria-label="Day before" onClick={() => setPicked(addDays(date, -1))}>
+                ‹
+              </button>
+              <span className="day">{isToday ? `Today, ${formatDay(date)}` : formatDay(date)}</span>
+              <button type="button" aria-label="Day after" onClick={() => setPicked(addDays(date, 1))}>
+                ›
+              </button>
+            </div>
             <input
               type="date"
               className="daypick"
@@ -121,7 +123,7 @@ export default function Orders() {
           </>
         )}
       </div>
-      <div className="page">
+      <div className="page staff-details">
         <div className="inner">
           <form className="card orders-search" onSubmit={submitSearch} role="search">
             <label className="field" htmlFor="orders-q">

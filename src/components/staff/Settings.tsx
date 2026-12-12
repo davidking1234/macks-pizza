@@ -86,7 +86,7 @@ export default function Settings() {
 
   return (
     <StaffFrame>
-      <div className="page">
+      <div className="page staff-details">
         <div className="inner">
           {problem && (
             <p className="error" role="alert">

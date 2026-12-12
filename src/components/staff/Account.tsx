@@ -39,7 +39,7 @@ export default function Account() {
   if (staff.username === PRACTICE_LOGIN.username) {
     return (
       <StaffFrame>
-        <div className="page">
+        <div className="page staff-details">
           <div className="inner">
             <div className="card" style={{ maxWidth: 480 }}>
               <h2>My password</h2>
@@ -57,7 +57,7 @@ export default function Account() {
 
   return (
     <StaffFrame>
-      <div className="page">
+      <div className="page staff-details">
         <div className="inner">
           <form className="card" onSubmit={submit} style={{ maxWidth: 480 }}>
             <h2>My password</h2>

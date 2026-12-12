@@ -37,7 +37,7 @@ export default function Emails() {
         </div>
       )}
       {emails && sending && practice && <div className="notice">Only approved test addresses can receive practice emails. The subject starts with [Practice].</div>}
-      <div className="page">
+      <div className="page staff-details">
         <div className="inner">
           <div className="card">
             <div className="actions" style={{ justifyContent: "space-between" }}>

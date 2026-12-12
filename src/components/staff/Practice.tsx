@@ -108,7 +108,7 @@ export default function Practice() {
   if (!practice) {
     return (
       <StaffFrame>
-        <div className="page">
+        <div className="page staff-details">
           <div className="inner card">
             <h2>This is the live site</h2>
             <p className="help">Practice nights and pretend orders are only on the practice site, so nothing here can be mixed up with real orders.</p>
@@ -123,7 +123,7 @@ export default function Practice() {
 
   return (
     <StaffFrame>
-      <div className="page">
+      <div className="page staff-details">
         <div className="inner">
           {problem && (
             <p className="error" role="alert">

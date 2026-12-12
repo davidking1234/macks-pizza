@@ -180,11 +180,11 @@ function HoursInputs({ draft, label, onChange }: { draft: DayDraft; label: strin
         Open
       </label>
       {draft.open ? (
-        <>
+        <span className="hours-range">
           <input type="time" className="input time" aria-label={`${label} opens at`} value={draft.from} onChange={(event) => onChange({ ...draft, from: event.target.value })} />
           <span>to</span>
           <input type="time" className="input time" aria-label={`${label} closes at`} value={draft.to} onChange={(event) => onChange({ ...draft, to: event.target.value })} />
-        </>
+        </span>
       ) : (
         <span className="muted">Closed all day</span>
       )}
@@ -307,7 +307,7 @@ function SquareBox({ ours, unsaved, ask, onPulled }: { ours: (OpenHours | null)[
           {square.differs && square.hours ? (
             <>
               <p>Square has different opening hours from the ones saved here.</p>
-              <table className="table narrow">
+              <table className="table narrow stack">
                 <thead>
                   <tr>
                     <th>Day</th>
@@ -322,8 +322,8 @@ function SquareBox({ ours, unsaved, ask, onPulled }: { ours: (OpenHours | null)[
                     return (
                       <tr key={day} className={same ? undefined : "differs"}>
                         <td>{dayNames[day]}</td>
-                        <td>{hoursWords(ours[day])}</td>
-                        <td>
+                        <td data-label="Here">{hoursWords(ours[day])}</td>
+                        <td data-label="In Square">
                           {hoursWords(theirs)}
                           {!same && <span className="chip check">DIFFERENT</span>}
                         </td>

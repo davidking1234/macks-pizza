@@ -66,7 +66,7 @@ export default function Reports() {
 
   return (
     <StaffFrame>
-      <div className="page">
+      <div className="page staff-details">
         <div className="inner">
           <div className="card">
             <h2>Reports</h2>
@@ -152,7 +152,7 @@ export default function Reports() {
                 {report.days.length === 0 ? (
                   <p className="muted">No orders in these days.</p>
                 ) : (
-                  <div className="scroll-x">
+                  <div className="scroll-x daily-sales" role="region" aria-label="Sales by day" tabIndex={0}>
                     <table className="table">
                       <thead>
                         <tr>
