@@ -171,7 +171,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
       <Panel className="mt-6">
         <fieldset>
           <legend className="sr-only">Sign in or create an account</legend>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-[3fr_2fr] gap-2 sm:grid-cols-2">
             <Choice type="radio" name="account-mode" checked={!creating} onChange={() => choose(false)} className="justify-center text-center">
               I have an account
             </Choice>
@@ -200,7 +200,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
           </Button>
           {!creating && (
             <p className="text-center">
-              <button type="button" className={`cursor-pointer ${linkClass}`} onClick={() => setForgot(true)}>
+              <button type="button" className={`min-h-11 cursor-pointer ${linkClass}`} onClick={() => setForgot(true)}>
                 Forgot your password?
               </button>
             </p>
@@ -208,7 +208,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
         </form>
       </Panel>
       <p className="mt-6">
-        <LinkButton href="/order" look="secondary">
+        <LinkButton href="/order" look="secondary" className="max-sm:w-full">
           Order without an account
         </LinkButton>
       </p>
@@ -269,25 +269,25 @@ function OrderCard({ order, onAgain, onChanged }: { order: CustomerOrder; onAgai
         <div className="mt-3 rounded-md border border-navy/25 bg-sand p-3">
           <p className="font-bold">Cancel this order?</p>
           <p>{order.paid ? `We will refund ${formatMoney(order.total - order.refunded)} to your card.` : "Nothing has been charged."}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button look="danger" className="min-h-11 text-base" disabled={cancelling} onClick={() => void cancel()}>
+          <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap">
+            <Button look="danger" compact disabled={cancelling} onClick={() => void cancel()}>
               {cancelling ? "Canceling…" : "Yes, cancel my order"}
             </Button>
-            <Button look="secondary" className="min-h-11 text-base" disabled={cancelling} onClick={() => setConfirming(false)}>
+            <Button look="secondary" compact disabled={cancelling} onClick={() => setConfirming(false)}>
               Keep my order
             </Button>
           </div>
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <LinkButton href={`/order/${order.code}`} look="secondary" className="min-h-11 text-base" aria-label={`See order ${order.code}`}>
+          <LinkButton href={`/order/${order.code}`} look="secondary" compact aria-label={`See order ${order.code}`}>
             See order
           </LinkButton>
-          <Button look="secondary" className="min-h-11 text-base" onClick={() => onAgain(order)} aria-label={`Order again: order ${order.code}`}>
+          <Button look="secondary" compact onClick={() => onAgain(order)} aria-label={`Order again: order ${order.code}`}>
             Order again
           </Button>
           {order.canCancel && (
-            <Button look="danger" className="min-h-11 text-base" onClick={() => setConfirming(true)} aria-label={`Cancel order ${order.code}`}>
+            <Button look="danger" compact onClick={() => setConfirming(true)} aria-label={`Cancel order ${order.code}`}>
               Cancel
             </Button>
           )}

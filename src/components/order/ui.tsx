@@ -20,16 +20,23 @@ const buttonLooks: Record<ButtonLook, string> = {
   danger: "border border-danger bg-white text-danger hover:bg-danger/10",
 };
 
-export function buttonClass(look: ButtonLook = "primary", extra = ""): string {
-  return `inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md px-5 py-2 text-center text-lg leading-tight disabled:cursor-not-allowed disabled:opacity-50 ${buttonLooks[look]} ${focusRing} ${extra}`;
+interface ButtonStyle {
+  look?: ButtonLook;
+  compact?: boolean;
 }
 
-export function Button({ look = "primary", className = "", type = "button", ...props }: ComponentProps<"button"> & { look?: ButtonLook }) {
-  return <button type={type} className={buttonClass(look, className)} {...props} />;
+export function buttonClass(look: ButtonLook = "primary", extra = "", compact = false): string {
+  const size = compact ? "min-h-11 text-base" : "min-h-12 text-lg";
+  const padding = compact ? "px-2" : look === "quiet" ? "px-3" : "px-5";
+  return `inline-flex cursor-pointer items-center justify-center gap-2 rounded-md py-2 text-center leading-tight disabled:cursor-not-allowed disabled:opacity-50 ${size} ${padding} ${buttonLooks[look]} ${focusRing} ${extra}`;
 }
 
-export function LinkButton({ look = "primary", className = "", ...props }: ComponentProps<typeof Link> & { look?: ButtonLook }) {
-  return <Link className={buttonClass(look, className)} {...props} />;
+export function Button({ look = "primary", compact = false, className = "", type = "button", ...props }: ComponentProps<"button"> & ButtonStyle) {
+  return <button type={type} className={buttonClass(look, className, compact)} {...props} />;
+}
+
+export function LinkButton({ look = "primary", compact = false, className = "", ...props }: ComponentProps<typeof Link> & ButtonStyle) {
+  return <Link className={buttonClass(look, className, compact)} {...props} />;
 }
 
 /** A plain text link in the ordering pages. */
@@ -100,7 +107,7 @@ export function Money({ cents, className = "" }: { cents: number; className?: st
 }
 
 /** Typed text uses the heading type, like the prices, so numbers look the same everywhere. */
-const inputClass = `block min-h-12 min-w-0 w-full max-w-full rounded-md border border-charcoal/40 bg-white px-3 py-2 font-heading text-base text-charcoal placeholder:text-charcoal/40 ${focusRing}`;
+const inputClass = `block min-h-12 min-w-0 w-full max-w-full rounded-md border border-charcoal/40 bg-white px-3 py-2 font-heading text-base text-charcoal placeholder:text-charcoal/70 ${focusRing}`;
 
 interface FieldProps extends Omit<ComponentProps<"input">, "onChange"> {
   label: string;

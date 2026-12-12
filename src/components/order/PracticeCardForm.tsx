@@ -32,13 +32,13 @@ export default function PracticeCardForm({ ref }: { ref: Ref<CardHandle> }) {
   return (
     <div>
       <Notice>
-        Practice site. Use test card <Figure>{APPROVED}</Figure>. No real card is ever charged.
+        <strong>Practice site.</strong> Use test card <span className="inline-block"><Figure>{APPROVED}</Figure>.</span> No real card is ever charged.
       </Notice>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button look="secondary" className="min-h-11 text-base" onClick={() => fill(APPROVED)}>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <Button look="secondary" compact onClick={() => fill(APPROVED)}>
           Fill in the test card
         </Button>
-        <Button look="secondary" className="min-h-11 text-base" onClick={() => fill(DECLINED)}>
+        <Button look="secondary" compact onClick={() => fill(DECLINED)}>
           Fill in the &ldquo;declined&rdquo; test card
         </Button>
       </div>

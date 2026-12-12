@@ -447,7 +447,7 @@ function MenuView({
                 <p className="mt-3 text-charcoal/75">Nothing yet. Choose something from the menu.</p>
               ) : (
                 <>
-                  <div className="mt-3 max-h-[55vh] overflow-y-auto pr-1">
+                  <div className="mt-3 -mx-1.5 max-h-[clamp(8rem,100dvh-16rem,55vh)] overflow-y-auto px-1.5">
                     <CartLines lines={lines} mode={mode} soldOut={look.soldOut} maxPies={look.maxPies} onChange={onLines} onEdit={onEdit} />
                   </div>
                   <p className="mt-3 flex items-baseline justify-between border-t border-navy/20 pt-3 text-xl font-bold text-navy">
