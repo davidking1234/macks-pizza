@@ -90,7 +90,7 @@ export default function Reports() {
               ))}
             </div>
             {pick === "custom" && (
-              <div className="fields two" style={{ marginTop: 10 }}>
+              <div className="fields two report-dates">
                 <label className="field">
                   From
                   <input type="date" className="input date" value={from ?? ""} max={to} onChange={(event) => setCustomFrom(event.target.value)} />
@@ -119,7 +119,7 @@ export default function Reports() {
           {report && totals && (
             <div className={fresh ? undefined : "stale"}>
               <div className="card">
-                <div className="tiles">
+                <div className="tiles report-totals">
                   <div className="tile">
                     <b>{totals.orders}</b>orders
                   </div>

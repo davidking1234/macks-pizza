@@ -40,13 +40,15 @@ export default function Emails() {
       <div className="page staff-details">
         <div className="inner">
           <div className="card">
-            <div className="actions" style={{ justifyContent: "space-between" }}>
-              <h2>Emails to customers</h2>
+            <div className="actions email-tools">
+              <div>
+                <h2>Emails to customers</h2>
+                <p className="help">Order confirmations and cancellations, newest first. Tap one to read it.</p>
+              </div>
               <button type="button" className="btn" onClick={again}>
                 Check for new emails
               </button>
             </div>
-            <p className="help">Order confirmations and cancellations, newest first. Tap one to read it.</p>
             {problem && (
               <p className="error" role="alert">
                 {problem}

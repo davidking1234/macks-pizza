@@ -151,7 +151,7 @@ export default function Practice() {
                   : "Nothing is being made up: the orders on the board stay as they are."}{" "}
                 The pretend clock only moves while an order board is open somewhere.
               </p>
-              <div className="actions">
+              <div className="actions clock-controls">
                 <button type="button" className="btn primary" disabled={busy} onClick={() => act({ action: "clock", running: !now.running })}>
                   {now.running ? "Pause the clock" : "Start the clock again"}
                 </button>
@@ -185,7 +185,7 @@ export default function Practice() {
                   </Switch>
                 </div>
               )}
-              <div className="actions" style={{ marginTop: 12 }}>
+              <div className="actions clock-reset">
                 {sim && (
                   <button type="button" className="btn" disabled={busy} onClick={() => act({ action: "stop" }, "The made-up night has ended: no new orders, and the kitchen no longer stamps pies by itself. The orders on the board stay.")}>
                     Stop new orders and the pretend kitchen
@@ -198,7 +198,7 @@ export default function Practice() {
             </div>
           )}
 
-          <form className="card" onSubmit={start}>
+          <form className="card practice-setup" onSubmit={start}>
             <h2>{now?.pretend ? "Start another practice night" : "Start a practice night"}</h2>
             <p className="help">
               Fills the board with made-up orders as if it were that day and time, then lets the night play out. <b>Starting replaces any orders already on that day.</b>{" "}
