@@ -269,7 +269,8 @@ test("the tour can be left, picked up again and started at any chapter", async (
   // Leaving keeps the place: the Tour screen offers to pick it up again.
   const nav = page.getByRole("navigation", { name: "Staff screens" });
   await nav.getByRole("link", { name: "Tour" }).click();
-  await expect(page.getByRole("heading", { name: "Shorthand, to keep by the phone" })).toBeVisible();
+  await page.getByRole("link", { name: "Shorthand guide" }).click();
+  await expect(page.getByRole("heading", { name: "Shorthand guide" })).toBeInViewport();
   await page.getByRole("button", { name: "Pick up where you left off (chapter 1: The order board)" }).click();
   await onStep(page, "Five-minute blocks");
 
@@ -449,7 +450,10 @@ test("the tour's one button does each step for the person, and leaving halfway p
 });
 
 test("someone who skips the tour can start a busy Friday straight from the welcome", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   await signInShared(page);
+  const welcomeBox = page.getByRole("dialog", { name: "Welcome" });
+  await expect(welcomeBox.getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 });
   await welcome(page, /Start a busy Friday night/);
   await expect(page.getByRole("dialog", { name: "Welcome" })).toBeHidden({ timeout: 30_000 });
   await expect(tourCard(page)).toBeHidden();

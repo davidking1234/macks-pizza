@@ -11,6 +11,7 @@ import { FRIDAY, call, plainPie, refused, staff, startNight } from "./helpers";
  */
 
 interface BoardOrder {
+  id: string;
   name?: string;
   status: string;
   paid: boolean;
@@ -276,6 +277,11 @@ test.describe("on a phone", () => {
 
     const order = await boardOrder("Booth Two");
     expect(order?.paid).toBe(false);
+    await expect(page.getByText(/It should be ready around/)).toBeVisible();
+    await call(boss.request, `/api/staff/orders/${order!.id}`, { action: "cancel" });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Order canceled" })).toBeVisible();
+    await expect(page.getByText(/It should be ready around/)).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

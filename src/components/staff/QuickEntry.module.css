@@ -17,21 +17,22 @@
 .row select {
   min-width: 0;
   width: 100%;
-  background: var(--paper);
+  background-color: var(--paper);
   border: 1px solid var(--navy);
   border-radius: 7px;
-  padding-inline: 10px;
+  padding-left: 10px;
   font: inherit;
 }
 
 .row input {
+  padding-right: 10px;
   font-size: 18px;
 }
 
 .row select {
   color: var(--navy);
   font-weight: 700;
-  padding-inline: 6px;
+  padding-left: 9px;
 }
 
 .entry .row button,
@@ -132,7 +133,8 @@
   }
 
   .row select {
-    padding-inline: 4px 0;
+    padding-left: 7px;
+    --picker-space: 23px;
     font-size: 16px;
   }
 

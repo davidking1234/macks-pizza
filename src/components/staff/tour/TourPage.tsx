@@ -16,10 +16,12 @@ const shorthand: { title: string; codes: { code: string; means: string }[] }[] =
     codes: [
       { code: "P", means: "large pie" },
       { code: "Mp", means: "My Pie (personal size)" },
-      { code: "Gf", means: "gluten free pie" },
+      { code: "Gf", means: "gluten-free pie" },
       { code: "2 P", means: "two of the same" },
       { code: "white", means: "white pie" },
-      { code: "yy  yn  ny", means: "white pie: garlic and seasoning, garlic only, seasoning only" },
+      { code: "yy", means: "white pie with garlic and seasoning" },
+      { code: "yn", means: "white pie with garlic only" },
+      { code: "ny", means: "white pie with seasoning only" },
       { code: "1/2", means: "what follows goes on one half; a second 1/2 starts the other half" },
       { code: "/", means: "start the next pie" },
     ],
@@ -161,8 +163,7 @@ export default function TourPage() {
           <div className="card">
             <h2>The tour</h2>
             <p className="help">
-              About 15 minutes. It sets the practice site to a pretend Friday at 6:15 PM and points at the real buttons, one at a time. Every step has
-              a button that does it for you. You can go back, or leave and pick up where you left off.
+              Practice a Friday rush from 6:15 PM. Try each step yourself or let the tour do it for you. Allow about 15 minutes, or pause and finish later.
             </p>
             {problem && (
               <p className="error" role="alert">
@@ -178,6 +179,7 @@ export default function TourPage() {
                   Pick up where you left off (chapter {tour.paused.chapter + 1}: {chapters[tour.paused.chapter].title})
                 </button>
               )}
+              <a className="btn" href="#shorthand">Shorthand guide</a>
               {tour.place && (
                 <span className="muted">
                   You&apos;re partway through chapter {tour.place.chapter + 1}. The tour card is on the screen it belongs to:{" "}
@@ -214,8 +216,8 @@ export default function TourPage() {
             </ol>
           </div>
 
-          <div className="card" id="shorthand">
-            <h2>Shorthand, to keep by the phone</h2>
+          <div className="card" id="shorthand" tabIndex={-1}>
+            <h2>Shorthand guide</h2>
             <p className="help">
               Type <kbd>P 1/2 pep Jones</kbd> for the next pickup. Read back the saved time and number. For a requested time, try{" "}
               <kbd>P 1/2 pep / Mp ws wd 650 Kelly</kbd>. Put <kbd>/</kbd> between pies. Use <kbd>for Tom White</kbd> for a name that sounds like toppings. Check the preview before adding.
