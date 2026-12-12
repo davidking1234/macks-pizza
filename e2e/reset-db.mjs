@@ -22,8 +22,11 @@ function run(script, args = []) {
 }
 
 async function resetDatabase() {
-  const name = new URL(databaseUrl).pathname.slice(1);
-  if (!/e2e|test/.test(name)) throw new Error(`Refusing to wipe "${name}": the browser tests need a database with "e2e" or "test" in its name.`);
+  const address = new URL(databaseUrl);
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(address.hostname) ||
+      address.pathname !== "/macks_e2e" || address.search) {
+    throw new Error("Browser tests require a separate local macks_e2e database.");
+  }
   const sql = postgres(databaseUrl, { onnotice: () => {}, prepare: false });
   try {
     await sql.unsafe("drop schema public cascade; create schema public;");
