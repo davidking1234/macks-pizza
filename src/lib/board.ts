@@ -4,7 +4,8 @@
  */
 
 import type { OrderItem, OrderSource, PieStage } from "./order";
-import type { OrderKind } from "./pickup-times";
+import type { ScheduleDay } from "./staff-schedule";
+import type { BoardEntry, OrderKind } from "./pickup-times";
 
 export interface BoardItem {
   id: string;
@@ -52,10 +53,12 @@ export interface BoardOrder {
   createdAt: number;
 }
 
-export interface BoardDay {
+export interface BoardDay extends ScheduleDay {
+  held: BoardEntry[];
   date: string;
   /** Goes up whenever anything on this day changes. */
   version: number;
+  settingsVersion: string;
   now: { date: string; minutes: number; pretend: boolean };
   practice: boolean;
   /** First and last pickup block, or null when closed that day. */

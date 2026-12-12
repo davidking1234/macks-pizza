@@ -8,6 +8,6 @@ export const POST = route<{ params: Promise<{ id: string }> }>(async (request, c
   const user = await requireStaff();
   const { id } = await context.params;
   const body = await readJson(request);
-  await setItemStage(db(), id, body.stage as PieStage, { name: user.name, id: user.id, role: user.role });
+  await setItemStage(db(), id, body.stage as PieStage, { name: user.name, id: user.id, role: user.role }, body.expected as PieStage | undefined);
   return { ok: true };
 });

@@ -40,7 +40,7 @@ export function restaurantTime(instant: Date): RestaurantTime {
 }
 
 export function isDay(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && addDays(value, 0) === value;
 }
 
 export function addDays(day: string, count: number): string {
@@ -83,7 +83,7 @@ export function formatClock(minutes: number): string {
 /** "17:30" from an HTML time input, to minutes. */
 export function parseClock(value: string): number | undefined {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value);
-  if (!match) return undefined;
+  if (!match || Number(match[2]) > 59) return undefined;
   const minutes = Number(match[1]) * 60 + Number(match[2]);
   return minutes >= 0 && minutes < 1440 ? minutes : undefined;
 }

@@ -1,3 +1,5 @@
+import { ApiError } from "@/server/errors";
+import { scanAgain, tableKeyRight } from "@/server/table-keys";
 import { isPractice } from "@/server/clock";
 import { db } from "@/server/db";
 import { countAttempt } from "@/server/limits";
@@ -15,7 +17,9 @@ export const POST = route(async (request) => {
   // The practice site is roomier still, so a practice night is not cut short.
   const roomy = (await isPractice(sql)) ? 10 : 1;
   await countAttempt(sql, `table-ip:${await clientIp()}`, 40 * roomy, 10, slow);
-  await countAttempt(sql, `table:${body.mode === "walkIn" ? "counter" : String(body.table ?? "").toLowerCase().slice(0, 8)}`, (body.mode === "walkIn" ? 30 : 8) * roomy, 10, slow);
+  const place = body.mode === "walkIn" ? "counter" : String(body.table ?? "").toLowerCase().slice(0, 8);
+  if (!(await tableKeyRight(sql, place, body.tableKey))) throw new ApiError(403, scanAgain);
+  await countAttempt(sql, `table:${place}`, (body.mode === "walkIn" ? 30 : 8) * roomy, 10, slow);
   return placeInPersonOrder(sql, {
     mode: body.mode === "walkIn" ? "walkIn" : "dineIn",
     table: body.table,

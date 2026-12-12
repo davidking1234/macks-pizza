@@ -8,6 +8,8 @@ import {
   createStaffOrder,
   editStaffOrder,
   getCustomerOrder,
+  getStaffOrder,
+  moveOrder,
   loadDay,
   pickupDays,
   placeInPersonOrder,
@@ -22,6 +24,7 @@ import {
 } from "./orders";
 import { PRACTICE_CARD_DECLINED, PRACTICE_CARD_OK } from "./payments";
 import { renewTableKeys, tableKeys } from "./table-keys";
+import { advancePretendTime } from "./clock";
 import { at, closeTestDb, FRIDAY, openAt, SATURDAY, testDb, testTableKey } from "./testing";
 
 let sql: Sql;
@@ -76,16 +79,15 @@ describe("online pickup orders", () => {
     const [email] = await sql`select to_email, subject, body_text from emails`;
     expect(email.to_email).toBe("pat@example.com");
     expect(email.subject).toContain("6:30");
-    expect(email.body_text).toContain(`/order/${placed.code}?k=${placed.token}`);
+    expect(email.body_text).toContain(`/order/${placed.code}#k=${placed.token}`);
   });
 
-  it("moves to the next block when the chosen one is full", async () => {
+  it("requires a new choice before payment when the chosen block is full", async () => {
     await openAt(sql, at(17, 0), { piesPerBlock: Array(7).fill({ max: 4, min: 3 }) });
     const big = { ...newPie("large"), quantity: 4 };
     await placeOnlineOrder(sql, online({ items: [big] }));
-    const next = await placeOnlineOrder(sql, online());
-    expect(next.time).toBe(at(18, 35));
-    expect(next.movedToLaterBlock).toBe(true);
+    await expect(placeOnlineOrder(sql, online())).rejects.toMatchObject({ status: 409, extra: { refreshTimes: true } });
+    expect((await loadDay(sql, FRIDAY)).orders).toHaveLength(1);
   });
 
   it("never gives two orders arriving together the same minute", async () => {
@@ -129,9 +131,9 @@ describe("online pickup orders", () => {
     expect(days[1].blocks[0]).toBe(at(11, 35));
   });
 
-  it("uses the next time when the chosen one has just passed", async () => {
-    const placed = await placeOnlineOrder(sql, online({ block: at(17, 5) }));
-    expect(placed).toMatchObject({ time: at(17, 10), movedToLaterBlock: true });
+  it("requires confirmation again when the chosen window has passed", async () => {
+    await expect(placeOnlineOrder(sql, online({ block: at(17, 5) }))).rejects.toMatchObject({ status: 409 });
+    expect((await loadDay(sql, FRIDAY)).orders).toHaveLength(0);
   });
 
   it("can be ordered for a later day", async () => {
@@ -207,7 +209,8 @@ describe("orders typed by staff", () => {
   it("may use a time that is full, and a typed amount overrides ours", async () => {
     await openAt(sql, at(17, 0), { piesPerBlock: Array(7).fill({ max: 1, min: 1 }) });
     await placeOnlineOrder(sql, online());
-    const order = await createStaffOrder(sql, { text: "P pep 630 Smith $30 pd", actor: employee });
+    await expect(createStaffOrder(sql, { text: "P pep 630 Smith $30 pd", actor: employee })).rejects.toMatchObject({ extra: { override: true } });
+    const order = await createStaffOrder(sql, { text: "P pep 630 Smith $30 pd", override: true, actor: employee });
     expect(order).toMatchObject({ time: at(18, 30), total: 3000, paid: true, paymentMethod: "register" });
   });
 
@@ -252,9 +255,9 @@ describe("orders typed by staff", () => {
 
 describe("order history", () => {
   it("lists a whole day however busy it was, and searches by name across days", async () => {
-    for (let index = 0; index < 205; index += 1) {
-      await createStaffOrder(sql, { text: `P 6${String(index % 60).padStart(2, "0")} Guest${index}`, date: FRIDAY, actor: employee });
-    }
+    // This fixture exercises history pagination, not scheduling 205 calls.
+    await sql`insert into orders (service_date, code, name, kind, source, time_min, subtotal_cents, total_cents)
+      select ${FRIDAY}, 'code' || n, 'Guest' || n, 'pickup', 'staff', 1080 + n % 60, 2800, 2800 from generate_series(1,205) n`;
     await createStaffOrder(sql, { text: "P 615 Kowalski", date: FRIDAY, actor: employee });
     await createStaffOrder(sql, { text: "P 630 Kowalski", date: SATURDAY, actor: employee });
     expect(await searchOrders(sql, { date: FRIDAY })).toHaveLength(206);
@@ -318,5 +321,93 @@ describe("ordering from a phone in the restaurant", () => {
       ["dineIn", true, "b2"],
       ["walkIn", true, "counter"],
     ]);
+  });
+});
+
+describe("Friday call desk and shared kitchen capacity", () => {
+  const staff = (text: string, options = {}) => createStaffOrder(sql, { text, actor: employee, ...options });
+  beforeEach(async () => { await openAt(sql, at(18, 30)); });
+
+  it("refuses the 5:35 screenshot and retains the caller's $31 order at 6:40 instead", async () => {
+    await expect(staff("P 1/2 pep 535 DUMMY ORDER", { override: true })).rejects.toMatchObject({
+      status: 409, extra: { alternative: at(18, 40) },
+    });
+    await expect(staff("P 635 Smith")).rejects.toThrow(/10 minutes/);
+    await expect(staff("P Jones", { date: "2027-07-08" })).rejects.toThrow(/passed/);
+    expect((await loadDay(sql, FRIDAY)).orders).toHaveLength(0);
+    expect(await staff("P 1/2 pep Jones 609-555-0100")).toMatchObject({ kind: "pickup", name: "Jones", phone: "6095550100", time: at(18, 40), total: 3100 });
+    expect(await staff("P 535 Jones", { date: SATURDAY })).toMatchObject({ time: at(17, 35) });
+  });
+
+  it("places a whole three-pie order after 19, distinguishes sides and counts in-person exceptions", async () => {
+    await staff("19 P 640 Smith");
+    expect((await staff("3 P Jones")).time).toBe(at(18, 45));
+    expect((await staff("P / 2 Salads Whitehead")).time).toBe(at(18, 41));
+    expect((await pickupDays(sql, 0)).days[0].firstMinute).toBe(at(18, 42));
+    expect(await staff("P 1/2 pep b1")).toMatchObject({ time: at(18, 40), kind: "dineIn" });
+    expect(await staff("P Taylor", { mode: "walkIn" })).toMatchObject({ time: at(18, 40), kind: "walkIn" });
+    expect(boardBlocks(await loadDay(sql, FRIDAY)).find(b => b.start === at(18, 40))?.pies).toBe(22);
+    expect((await pickupDays(sql, 1)).days[0].firstMinute).toBe(at(18, 46));
+    await expect(staff("21 P Jones")).rejects.toThrow(/Too many pies/);
+  });
+
+  it("shares the same clock, respects changed lead times and keeps holds off a paused online block", async () => {
+    await openAt(sql, at(18, 30), { pickupLeadMinutes: 13, inPersonLeadMinutes: 7 });
+    expect((await pickupDays(sql, 1)).days[0].firstMinute).toBe(at(18, 43));
+    await advancePretendTime(sql, 2);
+    await expect(staff("P Jones", { expectedTime: at(18, 43) })).rejects.toMatchObject({ status: 409 });
+    await setBlockClosed(sql, FRIDAY, at(18, 45), true, employee);
+    expect((await pickupDays(sql, 1)).days[0].firstMinute).toBe(at(18, 50));
+    expect((await staff("P Jones")).time).toBe(at(18, 45));
+    expect((await staff("P b1")).time).toBe(at(18, 39));
+  });
+
+  it("allows one of two checkouts for the last pie and charges only the winner", async () => {
+    await staff("19 P 640 Smith");
+    const results = await Promise.allSettled([1, 2].map(() => placeOnlineOrder(sql, online({ block: at(18, 40) }))));
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+    const day = await loadDay(sql, FRIDAY);
+    expect(day.orders.filter(o => o.paid)).toHaveLength(1);
+    expect(day.held).toHaveLength(0);
+    expect(day.orders.flatMap(o => o.items)).toHaveLength(20);
+  });
+
+  it("serializes mixed phone and online arrivals and replays a lost staff response only once", async () => {
+    await staff("18 P 640 Oakes");
+    const key = { requestId: "staff-retry-key-2027-0001" };
+    await Promise.allSettled([staff("P Jones", key), staff("P Jones", key), staff("P Smith"),
+      ...[1, 2, 3].map(() => placeOnlineOrder(sql, online({ block: at(18, 40) })))]);
+    const day = await loadDay(sql, FRIDAY);
+    expect(day.orders.filter(o => o.name === "Jones")).toHaveLength(1);
+    expect(day.orders.filter(o => o.name === "Smith")).toHaveLength(1);
+    expect(boardBlocks(day).find(b => b.start === at(18, 40))?.pies).toBe(20);
+    await expect(staff("P Changed", key)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("does not lose a new stamp, overwrite an edit, or silently overfill on move", async () => {
+    const order = await staff("P Jones");
+    const old = await getStaffOrder(sql, order.id);
+    const line = order.items[0].id;
+    await setItemStage(sql, line, "in", employee, "waiting");
+    await expect(setItemStage(sql, line, "out", employee, "waiting")).rejects.toMatchObject({ status: 409 });
+    await expect(editStaffOrder(sql, order.id, { actor: employee, text: "P Smith", revision: old.revision })).rejects.toMatchObject({ status: 409 });
+    const second = await staff("20 P 700 Oakes");
+    await expect(moveOrder(sql, order.id, at(19), employee)).rejects.toMatchObject({ extra: { override: true } });
+    await expect(moveOrder(sql, order.id, at(17), employee, true)).rejects.toThrow(/passed/);
+    await cancelByStaff(sql, second.id, employee);
+    await moveOrder(sql, order.id, at(19), employee);
+    expect((await getStaffOrder(sql, order.id)).items[0].stage).toBe("in");
+  });
+
+  it("never reads a customer's note or name as toppings, time or another pizza", async () => {
+    const notes = ["ring bell on arrival / ready by 6"];
+    await placeOnlineOrder(sql, online({ name: "Tom White", items: [{ ...newPie("large"), notes }], block: at(19) }));
+    const ticket = (await loadDay(sql, FRIDAY)).orders[0];
+    const detail = await getStaffOrder(sql, ticket.id);
+    const edit = await editStaffOrder(sql, ticket.id, { text: detail.shorthand.replace("7:00", "7:15"), actor: employee });
+    expect(edit).toMatchObject({ time: at(19, 15), name: "Tom White", total: 2800 });
+    expect(edit.items).toHaveLength(1);
+    expect(edit.items[0].item).toMatchObject({ toppings: [], notes });
   });
 });

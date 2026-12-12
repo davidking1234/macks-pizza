@@ -11,7 +11,7 @@
 
 import { randomUUID } from "node:crypto";
 import { pieCount, type OrderItem } from "@/lib/order";
-import { assignPickupTime, type BoardEntry, type OrderKind } from "@/lib/pickup-times";
+import { assignPickupTime, inPersonTime, type BoardEntry, type OrderKind } from "@/lib/pickup-times";
 import { hoursOn, pickupWindow, timingFor, type Settings } from "@/lib/settings";
 import { parseOrder } from "@/lib/shorthand";
 import { RESTAURANT_TIME_ZONE } from "@/lib/time";
@@ -113,7 +113,7 @@ function arrivals(
   const orders: Generated[] = [];
 
   for (let minute = Math.max(from, hours.open - 20); minute < to; minute++) {
-    if (minute >= hours.close - 10) break;
+    if (minute >= hours.close) break;
     let expected = busyRate(minute) * scenarioRate[state.scenario];
     while (expected > 0) {
       if (next() < Math.min(expected, 1)) {
@@ -131,7 +131,8 @@ function arrivals(
           const isOnline = next() < 0.4 || beforeOpen;
           const wanted = Math.max(minute + 15 + Math.floor(next() * (isOnline ? 75 : 40)), window.firstBlock);
           const block = Math.min(Math.floor(wanted / 5) * 5, window.lastBlock);
-          const assigned = assignPickupTime(block, { now: minute, pies, entries, settings: timing, closedBlocks, lastBlock: window.lastBlock });
+          const assigned = isOnline && !settings.onlineOrdering ? null : assignPickupTime(block, { now: minute, pies, entries, settings: timing,
+            closedBlocks: isOnline ? closedBlocks : [], ...window, lastMinute: hours.close - 1 });
           if (assigned) {
             const last = pick(LAST_NAMES);
             entries.push({ time: assigned.time, pies, kind: "pickup" });
@@ -151,18 +152,20 @@ function arrivals(
               placed: minute,
             });
           }
+        } else if (inPersonTime(minute, timing) >= hours.close) {
+          // No longer enough time for an in-person order.
         } else if (type < 0.9) {
           // A table. Tables stay busy for about forty minutes.
           const free = TABLES.filter((table) => (busyTables.get(table) ?? -1) <= minute);
           if (free.length > 0) {
             const table = pick(free);
             busyTables.set(table, minute + 40);
-            const time = minute + settings.inPersonLeadMinutes;
+            const time = inPersonTime(minute, timing);
             entries.push({ time, pies, kind: "dineIn" });
             orders.push({ id: randomUUID(), kind: "dineIn", source: "staff", time, name: null, phone: null, table, toGo: false, paid: false, method: null, items, rawText: null, placed: minute });
           }
         } else {
-          const time = minute + settings.inPersonLeadMinutes;
+          const time = inPersonTime(minute, timing);
           entries.push({ time, pies, kind: "walkIn" });
           orders.push({ id: randomUUID(), kind: "walkIn", source: "staff", time, name: null, phone: null, table: "counter", toGo: true, paid: true, method: "register", items, rawText: null, placed: minute });
         }
@@ -268,6 +271,8 @@ async function boardSoFar(sql: Db, date: string): Promise<{ entries: BoardEntry[
 
 async function playOut(sql: Db, state: SimState, to: number, instant: Date, settings: Settings): Promise<void> {
   if (state.autoOrders && to > state.minute) {
+    await sql`insert into day_state (service_date) values (${state.date}) on conflict do nothing`;
+    await sql`select 1 from day_state where service_date = ${state.date} for update`;
     const { entries, busyTables } = await boardSoFar(sql, state.date);
     const orders = arrivals(state, state.minute, to, entries, busyTables, settings, await closedBlocksOn(sql, state.date));
     await insertGenerated(sql, state.date, orders);
@@ -365,7 +370,7 @@ export async function sendPracticeOnlineOrder(sql: Sql, origin = "", name = "Dan
     entries,
     settings: timingFor(settings, current.date),
     closedBlocks: await closedBlocksOn(sql, current.date),
-    lastBlock: window.lastBlock,
+    ...window, lastMinute: hoursOn(settings, current.date)!.close - 1,
   });
   if (!assigned) return false;
   const id = randomUUID();
@@ -405,7 +410,7 @@ export async function sendPracticeOnlineOrder(sql: Sql, origin = "", name = "Dan
       tip: 0,
       total: row.total_cents,
       kind: "pickup",
-      manageUrl: `${origin}/order/${row.code}?k=${token}`,
+      manageUrl: `${origin}/order/${row.code}#k=${token}`,
     },
     settings.cancelCutoffMinutes,
   );
