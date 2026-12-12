@@ -35,7 +35,7 @@ import { soldOutIngredient } from "@/lib/order-check";
 import { formatMoney, priceItem } from "@/lib/pricing";
 import { site } from "@/data/site";
 import GlutenFreeNotice from "./GlutenFreeNotice";
-import { Button, Choice, Eyebrow, Field, Figure, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle, SelectField, Stepper, Tick } from "./ui";
+import { BuilderActions, Button, Choice, Eyebrow, Field, Figure, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle, SelectField, Stepper, Tick } from "./ui";
 
 const MAX_TOPPINGS = 12;
 const portions: { id: Portion; label: string }[] = [
@@ -381,21 +381,19 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
           )}
         </div>
 
-        <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
-          {toppingGone && <p role="alert" className="mb-2 text-base font-bold leading-tight text-danger">Sold out today – {toppingGone}. Leave it off or choose a different pie.</p>}
-          <div className="flex items-center justify-between gap-3">
-            <Stepper
-              value={Math.min(pie.quantity, Math.max(maxQuantity, 1))}
-              onChange={(quantity) => setPie({ ...pie, quantity })}
-              max={maxQuantity}
-              label={halves ? "pies" : styleName(whole)}
-            />
-            <Button type="submit" className="min-w-0 flex-1 justify-between px-2 text-base min-[380px]:px-4 min-[380px]:text-lg sm:max-w-xs sm:px-6" disabled={blocked}>
-              <span>{editing ? "Save changes" : "Add to order"}</span>
-              <Money cents={price} className="text-right font-bold" />
-            </Button>
-          </div>
-        </div>
+        <BuilderActions
+          editing={editing}
+          blocked={blocked}
+          cents={price}
+          warning={toppingGone && <p role="alert" className="mb-2 text-base font-bold leading-tight text-danger">Sold out today – {toppingGone}. Leave it off or choose a different pie.</p>}
+        >
+          <Stepper
+            value={Math.min(pie.quantity, Math.max(maxQuantity, 1))}
+            onChange={(quantity) => setPie({ ...pie, quantity })}
+            max={maxQuantity}
+            label={halves ? "pies" : styleName(whole)}
+          />
+        </BuilderActions>
       </form>
     </OrderPage>
   );

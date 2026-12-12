@@ -65,10 +65,10 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
       </fieldset>
       <button
         type="button"
-        className="mt-4 min-h-12 w-full cursor-pointer rounded-md border border-navy bg-sand px-3 py-2 font-bold text-navy hover:bg-cream"
+        className="mt-4 min-h-12 w-full cursor-pointer rounded-md border border-navy bg-sand px-3 py-2 font-bold text-balance text-navy hover:bg-cream"
         onClick={() => onChange(day.date, firstBlock)}
       >
-        First available · {pickupWindowLabel(firstBlock, day)}
+        First available · <span className="whitespace-nowrap">{pickupWindowLabel(firstBlock, day)}</span>
       </button>
       <SelectField
         className="mt-4"

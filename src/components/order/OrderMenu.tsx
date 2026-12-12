@@ -40,17 +40,14 @@ function MenuSection({ title, children }: { title: ReactNode; children: ReactNod
   );
 }
 
-/** "Large $28 · My Pie $15 · Gluten Free $12". A size and its price stay together when the line wraps. */
+/** Keep the three sizes in the same order and columns on every pie. */
 function SizePrices({ price, gone, className = "" }: { price: PriceBySize; gone: Set<string>; className?: string }) {
   return (
-    <span className={`font-heading text-base tabular-nums text-navy ${className}`}>
-      {sizes.map((size, index) => (
+    <span className={`grid max-w-sm grid-cols-[1fr_1fr_1.35fr] gap-1 text-base leading-snug text-navy ${className}`}>
+      {sizes.map((size) => (
         <span key={size.id}>
-          {/* The heading face draws its dot tight against the words, so it is given a little room. */}
-          {index > 0 && <span className="mx-1"> · </span>}
-          <span className="whitespace-nowrap">
-            {size.id === "large" ? "Large" : size.name} {gone.has(size.id) ? <strong className="text-danger">sold out</strong> : formatMoney(price[size.id])}
-          </span>
+          {size.id === "large" ? "Large" : size.name}{" "}
+          {gone.has(size.id) ? <strong className="block text-danger">sold out</strong> : <Money className="block font-bold" cents={price[size.id]} />}
         </span>
       ))}
     </span>
@@ -178,10 +175,10 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {basePies.map((pie) => (
             <li key={pie.id}>
-              <button type="button" className={tile} disabled={piesFull || noPies} onClick={() => onPie(pie.id)}>
+              <button type="button" className={`${tile} h-full`} disabled={piesFull || noPies} onClick={() => onPie(pie.id)}>
                 <TileName name={pie.name} />
                 <span className="mt-1 leading-snug">{pie.description}</span>
-                <SizePrices gone={gone} price={pie.price} className="mt-2" />
+                <SizePrices gone={gone} price={pie.price} className="mt-auto pt-3" />
                 <InOrder count={piesOf(pie.id)} />
               </button>
             </li>

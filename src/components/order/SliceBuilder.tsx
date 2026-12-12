@@ -7,7 +7,7 @@ import { extraToppingPrice, slices, toppings } from "@/data/menu";
 import { cleanNotes, NOTE_LENGTH, noteProblem } from "@/lib/cart";
 import type { SliceItem } from "@/lib/order";
 import { formatMoney, priceItem } from "@/lib/pricing";
-import { Button, Field, Figure, Money, Notice, OrderPage, PageTitle, Panel, PanelTitle, Stepper, Tick } from "./ui";
+import { BuilderActions, Button, Field, Figure, Notice, OrderPage, PageTitle, Panel, PanelTitle, Stepper, Tick } from "./ui";
 
 interface Props {
   initial: SliceItem;
@@ -76,15 +76,9 @@ export default function SliceBuilder({ initial, editing, soldOut, onSave, onCanc
           {toppingGone && <Notice tone="problem">Sorry, {toppingGone} is sold out today. Please take it off to continue.</Notice>}
         </div>
 
-        <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-navy/20 bg-cream/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
-          <div className="flex items-center justify-between gap-3">
-            <Stepper value={slice.quantity} onChange={(quantity) => setSlice({ ...slice, quantity })} label="slices" />
-            <Button type="submit" className="flex-1 justify-between px-3 text-base min-[380px]:px-4 min-[380px]:text-lg sm:max-w-xs sm:px-6" disabled={blocked}>
-              <span>{editing ? "Save changes" : "Add to order"}</span>
-              <Money cents={priceItem(slice).amount} className="text-right font-bold" />
-            </Button>
-          </div>
-        </div>
+        <BuilderActions editing={editing} blocked={blocked} cents={priceItem(slice).amount}>
+          <Stepper value={slice.quantity} onChange={(quantity) => setSlice({ ...slice, quantity })} label="slices" />
+        </BuilderActions>
       </form>
     </OrderPage>
   );

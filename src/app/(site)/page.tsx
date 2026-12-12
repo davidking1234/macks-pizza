@@ -8,7 +8,7 @@ export default async function Home() {
   const { season, hours, onlineOrdering } = await getSiteStatus();
   return (
     <>
-      <section className="relative flex min-h-[70vh] items-center justify-center overflow-hidden bg-charcoal px-6 py-24 text-center text-white">
+      <section className="relative flex min-h-[70svh] items-center justify-center overflow-hidden bg-charcoal px-5 py-10 text-center text-white sm:px-6 sm:py-20">
         <Image
           src="/photos/tossing-dough-vintage.jpg"
           alt="A Mack family pizza maker tossing dough in the original shop"
@@ -19,13 +19,13 @@ export default async function Home() {
         />
         <div className="relative max-w-3xl">
           {season.closed && season.banner && (
-            <p className="text-sm uppercase tracking-widest">
+            <p className="mb-3 text-sm tracking-widest text-balance wrap-anywhere uppercase">
               {season.banner}
             </p>
           )}
-          <h1 className="mt-3 text-3xl font-bold sm:text-6xl">{site.name}</h1>
-          <p className="mt-5 text-xl">{site.tagline}</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-4">
+          <h1 className="text-3xl font-bold text-balance sm:text-5xl md:text-6xl">{site.name}</h1>
+          <p className="mt-4 text-xl text-balance">{site.tagline}</p>
+          <div className="mx-auto mt-6 flex max-w-xs flex-col justify-center gap-3 sm:mt-8 sm:max-w-none sm:flex-row sm:flex-wrap sm:gap-4">
             {onlineOrdering && (
               <Link
                 href="/order"
@@ -51,13 +51,13 @@ export default async function Home() {
       </section>
 
       {season.closed && (season.headline || season.note) && (
-        <section className="border-y border-navy/15 bg-sand px-6 py-12 text-center text-navy">
+        <section className="border-y border-navy/15 bg-sand px-6 py-12 text-center text-balance wrap-anywhere text-navy">
           <h2 className="text-2xl font-bold sm:text-3xl">{season.headline}</h2>
           <p className="mt-3 text-2xl italic">{season.note}</p>
         </section>
       )}
 
-      <section className="mx-auto max-w-5xl px-6 py-16">
+      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-16">
         <h2 className="text-center text-4xl font-bold">Find Us</h2>
         <div className="mt-8 grid overflow-hidden rounded-lg bg-white shadow-sm md:grid-cols-2">
           <MapFrame
@@ -65,7 +65,7 @@ export default async function Home() {
             title="Map showing Mack's Pizza at 83rd and 3rd Avenue"
             className="h-72 w-full border-0 md:h-full md:min-h-96"
           />
-          <div className="space-y-6 p-8">
+          <div className="space-y-6 p-5 sm:p-8">
             <div>
               <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
                 Address

@@ -411,26 +411,24 @@ function MenuView({
   const piesFull = look.maxPies !== null && pies >= look.maxPies;
   return (
     <OrderPage>
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <div>
-          <PageTitle>{titles[kind]}</PageTitle>
-          <p className="mt-2 text-lg">
-            {where.kind === "pickup" && <>{site.address.street} · Pay online by card</>}
-            {where.kind === "dineIn" && (
-              <>
-                You are at <strong>{tableName(where.table)}</strong>. {look.payOnPhone ? "Pay by card when you order." : "Order here and pay your server."}
-              </>
-            )}
-            {where.kind === "walkIn" && <>For takeout. Pay by card when you order.</>}
-          </p>
-          {kind === "pickup" && <p className="mt-2 font-bold text-navy" role="status">{wait}</p>}
-        </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <PageTitle>{titles[kind]}</PageTitle>
         {/* Who is signed in is not known until the server answers: the link keeps its place meanwhile. */}
-        <Link href="/account" className={`${linkClass} mt-2 whitespace-nowrap ${look.customer === undefined ? "invisible" : ""}`}>
+        <Link href="/account" className={`${linkClass} py-2 text-base whitespace-nowrap sm:text-lg ${look.customer === undefined ? "invisible" : ""}`}>
           {look.customer ? "My account" : "Sign in"}
         </Link>
       </div>
-      {look.practice && <p className="mt-3 text-base italic text-charcoal/75">Practice only. No real orders or payments.</p>}
+      <p className="mt-1 text-base text-pretty sm:text-lg">
+        {where.kind === "pickup" && <>{site.address.street} · Pay online by card</>}
+        {where.kind === "dineIn" && (
+          <>
+            You are at <strong>{tableName(where.table)}</strong>. {look.payOnPhone ? "Pay by card when you order." : "Order here and pay your server."}
+          </>
+        )}
+        {where.kind === "walkIn" && <>For takeout. Pay by card when you order.</>}
+      </p>
+      {kind === "pickup" && <p className="mt-2 text-base leading-snug font-bold text-balance text-navy sm:text-lg" role="status">{wait}</p>}
+      {look.practice && <p className="mt-2 text-base italic text-pretty text-charcoal/75">Practice only. No real orders or payments.</p>}
       {again && lines.length > 0 && (
         <Notice tone="good" className="mt-4">
           {again === "some"
@@ -472,8 +470,8 @@ function MenuView({
       </p>
       {count > 0 && (
         <div className="sticky bottom-0 z-10 -mx-4 mt-8 border-t border-navy/20 bg-cream px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 lg:hidden">
-          {kind === "pickup" && <p className="mb-2 text-center text-base leading-tight text-navy">{wait}</p>}
-          <Button className="w-full justify-between" onClick={onCheckout}>
+          {kind === "pickup" && <p className="mb-2 text-center text-base leading-tight text-balance text-navy">{wait}</p>}
+          <Button className="w-full flex-wrap gap-y-0 max-sm:px-3" onClick={onCheckout}>
             <span>
               Review order <span className="font-heading tabular-nums">({count})</span>
             </span>
