@@ -16,7 +16,9 @@
   --warn: #f2a100;
   /* Fill the screen exactly: the bar and the entry box stay put and only the
      board (or the page) scrolls inside. */
-  height: 100dvh;
+  position: relative;
+  top: var(--staff-offset, 0px);
+  height: var(--staff-height, 100dvh);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -39,9 +41,6 @@
 .staff .brand { font-weight: 700; font-size: 17px; color: #fff; text-decoration: none; }
 .staff .practice { background: var(--warn); color: #1b1300; font-weight: 700; font-size: 11px; letter-spacing: 0.08em; padding: 3px 7px; border-radius: 4px; }
 .staff .clock { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.staff .stats { display: flex; gap: 6px; }
-.staff .stat { background: rgba(255, 255, 255, 0.12); border-radius: 6px; padding: 4px 9px; font-size: 13px; white-space: nowrap; }
-.staff .stat b { font-size: 16px; font-variant-numeric: tabular-nums; margin-right: 3px; }
 .staff .tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .staff .tools button, .staff .tools a, .staff .tools select {
   background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 7px; padding: 7px 11px; font-size: 14px; text-decoration: none;
@@ -77,7 +76,7 @@
 .staff .count.full { color: var(--out); font-weight: 700; }
 .staff .online-toggle { border: 1px solid var(--line); background: #fff; color: var(--online); border-radius: 5px; font-size: 12px; padding: 3px 7px; white-space: nowrap; }
 .staff .online-toggle.closed { color: var(--out); border-color: var(--out); text-decoration: line-through; }
-.staff .block.is-now .block-head { border-top: 3px solid var(--out); }
+
 .staff .block.empty .block-head { padding-bottom: 9px; }
 .staff .order { padding: 3px 12px 5px; border-top: 1px dotted var(--line); break-inside: avoid; }
 .staff .order.done { opacity: 0.45; }
@@ -104,15 +103,6 @@
 .staff .chip.check { background: var(--out); color: #fff; }
 .staff .chip.shared { background: var(--warn); color: #1b1300; }
 .staff .empty-day { padding: 40px 16px; text-align: center; color: var(--muted); }
-
-/* Typing an order */
-.staff .entry { background: #fff; border-top: 2px solid var(--navy); padding: 8px 12px 10px; }
-.staff .entry-row { display: flex; gap: 8px; }
-.staff .entry input { flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 9px 11px; border: 1.5px solid var(--navy); border-radius: 7px; }
-.staff .entry button { background: var(--navy); color: #fff; border: 0; border-radius: 7px; padding: 0 18px; font-size: 16px; font-weight: 700; }
-.staff .preview { font-size: 14px; color: var(--muted); min-height: 20px; margin-top: 5px; }
-.staff .preview b { color: var(--ink); }
-.staff .preview .warn { color: var(--out); font-weight: 700; }
 
 /* Panels, forms and tables on the other staff screens */
 .staff .page { flex: 1; overflow-y: auto; padding: 16px; }
@@ -159,7 +149,7 @@
   .staff .bar { padding: 6px 10px; gap: 6px 10px; }
   .staff .text { font-size: 17px; }
   .staff .tools { margin-left: 0; }
-  .staff .stats .stat { padding: 3px 7px; }
+
   .staff .page { padding: 10px; }
 }
 
@@ -414,15 +404,6 @@
   .staff .tour-card, .staff .tour-bar span { transition: none; }
 }
 
-/* Call estimates use the full board, including tickets hidden by the kitchen. */
-.staff .wait-quote { flex: 1 0 auto; font-size: 14px; color: var(--navy); font-variant-numeric: tabular-nums; }
-.staff .entry select { border: 1px solid var(--navy); color: var(--navy); border-radius: 6px; font-weight: 700; padding: 0 6px; background: #fff; }
-.staff .entry .over-limit { background: var(--out); }
-.staff .preview { line-height: 1.6; overflow-wrap: anywhere; max-height: 24dvh; overflow-y: auto; }
-.staff .preview .warn, .staff .preview .readback, .staff .preview .promise, .staff .preview .chip { margin-left: 12px; }
-.staff .preview .readback { color: var(--ink); }
-.staff .preview .promise { display: inline-block; color: var(--navy); font-size: 16px; font-variant-numeric: tabular-nums; }
-.staff .preview .suggestion { padding: 5px 12px; margin-left: 10px; }
 .staff .stamp { min-width: 49px; height: 35px; color: #596572; }
 .staff .row { min-height: 40px; gap: 9px; }
 .staff .meta { min-height: 28px; }
@@ -433,18 +414,106 @@
   .staff .stamp, .staff .online-toggle, .staff .meta { min-height: 44px; }
   .staff .row { min-height: 49px; }
 }
-@media (max-width: 680px) {
-  .staff .entry { padding: 6px; }
-  .staff .entry-row { gap: 5px; }
-  .staff .entry input { font-size: 16px; padding: 9px 6px; }
-  .staff .entry select, .staff .entry button { font-size: 14px; padding: 0 6px; }
-  .staff .wait-quote { flex-basis: 100%; }
-  .staff .bar, .staff .daybar { padding: 5px 8px; gap: 4px 6px; }
-  .staff .daybar button { padding: 4px 7px; }
-  .staff .tools { margin-left: 0; }
+/* The working controls fit on screen. On phones the menus open above the
+   board, so browsing the tools never changes the kitchen's scroll position. */
+.staff .bar, .staff .nav, .staff .board-controls { flex: none; }
+.staff .bar { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
+.staff .stats { align-items: center; gap: 0; }
+.staff .stat { padding: 2px 14px; color: #dbe8ed; white-space: nowrap; }
+.staff .stat + .stat { border-left: 1px solid #54707e; }
+.staff .stat b { font-size: 19px; font-variant-numeric: tabular-nums; color: white; margin-right: 5px; }
+.staff .stat:nth-child(2) b { color: #fff28b; }
+.staff .tools select { font-size: 16px; }
+.staff .tools a, .staff .tools button { background: transparent; border-color: transparent; }
+.staff .board-controls { gap: 10px; padding: 5px 14px; flex-wrap: nowrap; overflow-x: auto; }
+.staff .board-controls.another-day { background: #fff4d2; }
+.staff .board-options, .staff .date-controls { display: flex; align-items: center; gap: 6px; }
+.staff .date-controls button { min-width: 36px; font-size: 23px; padding: 0; line-height: 1; }
+.staff .board-controls button { min-height: 38px; white-space: nowrap; border-color: #b3c3cc; font-weight: 600; }
+.staff .board-controls .jump { background: #e6f0f5; border-color: transparent; }
+.staff .board-options button { border-color: transparent; padding-inline: 9px; }
+.staff .board-options .pause-orders { border-color: #b3c3cc; }
+.staff .board-options button.danger { border-color: var(--out); }
+.staff .wait-quote { flex: 1 0 auto; font-size: 13px; color: #405766; font-variant-numeric: tabular-nums; padding-left: 8px; }
+.staff .wait-quote b { display: block; font-size: 15px; color: var(--navy); }
+.staff .nav a:hover { background: #203f51; }
+.staff .board-controls button:hover:not([aria-pressed=true], .on) { background: #eef4f7; }
+.staff .board { overscroll-behavior: contain; }
+.staff .board button { touch-action: manipulation; }
+.staff .board .meta { align-items: center; }
+.staff .meta .who { overflow-wrap: anywhere; }
+.staff .meta .more { color: #405c71; }
+.staff .stamp[aria-busy=true] { border-color: #856600; background: #fff4cd; color: #644501; border-style: solid; cursor: progress; }
+.staff .stamp:disabled:not([aria-busy=true]) { opacity: .55; }
+.staff .block.is-now .block-head { box-shadow: inset 0 3px var(--out); }
+.staff .bar.compact { flex-wrap: nowrap; padding-block: 2px; gap: 10px; }
+@media (min-width: 741px) and (max-width: 850px) { .staff .compact .brand span { display: none; } }
+.staff .bar .panel-trigger { margin-left: auto; display: flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 5px; font-size: 15px; font-weight: 700; }
+.staff .board-controls.compact { gap: 8px; padding: 4px 10px; justify-content: space-between; }
+.staff .compact button { min-height: 44px; }
+.staff .compact .panel-trigger:first-child { display: grid; text-align: left; background: transparent; padding: 2px 7px; border: 0; }
+.staff .compact .panel-trigger:first-child span { color: #496170; font-size: 13px; font-weight: 400; }
+.staff .compact .wait-quote { flex: 1 1 auto; border-left: 1px solid var(--line); padding-left: 14px; }
+.staff .staff-panel {
+  margin: auto; color: var(--ink); background: var(--paper); border-radius: 12px;
+  width: min(400px, 96vw); max-height: calc(var(--staff-height, 100dvh) - 24px);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.staff .staff-panel::backdrop { background: rgb(8 27 39 / 54%); }
+.staff .panel-body { padding: 0 14px 16px; display: grid; gap: 12px; }
+.staff .panel-heading { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: white; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.staff .panel-heading h2 { font-size: 19px; color: var(--navy); font-weight: 700; }
+.staff .staff-panel .nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; overflow: visible; background: white; }
+.staff .staff-panel .nav a, .staff .staff-panel .tools > *, .staff .staff-panel .board-options > button {
+  display: flex; align-items: center; justify-content: center; padding: 6px; min-height: 46px; font-size: 15px; border: 1px solid var(--line); border-radius: 7px;
+}
+.staff .staff-panel .nav a, .staff .staff-panel .tools > *, .staff .staff-panel .tools select { background: #f2f6f8; color: var(--navy); }
+.staff .staff-panel .nav a[aria-current=page] { color: white; background: var(--navy); }
+.staff .staff-panel .tools { margin: 0; display: grid; grid-template-columns: 1fr 1fr; padding: 12px 4px 0; border-top: 1px solid var(--line); }
+.staff .staff-panel .tools .viewas { grid-column: 1 / -1; grid-row: 1; justify-content: space-between; padding: 0 8px; }
+.staff .staff-panel .tools select { border-color: #afbdc5; min-height: 44px; }
+.staff .staff-panel .date-controls { justify-content: space-between; }
+.staff .staff-panel .date-controls button { width: 46px; }
+.staff .staff-panel .board-options { display: grid; gap: 9px; }
+.staff .staff-panel .board-options button:last-child:is(.danger,.pause-orders) { color: #992920; border-color: #cb817b; margin-top: 8px; }
+@media (max-width: 1240px) {
+  .staff .board-controls:not(.compact) { padding-inline: 6px; gap: 6px; }
+  .staff .board-options { gap: 2px; }
+  .staff .board-options button { padding-inline: 6px; font-size: 13px; }
+}
+@media (pointer: coarse) {
+  .staff .stamp { min-width: 56px; }
+  .staff .board-controls button { min-height: 44px; }
+}
+@media (max-width: 740px) {
+  .staff .bar.compact { flex-wrap: wrap; gap: 0 9px; padding: 0 10px; }
+  .staff .compact .brand span { display: none; }
+  .staff .compact .brand { font-size: 19px; }
+  .staff .compact .clock { margin-left: auto; font-size: 18px; }
+  .staff .compact .stats { order: 1; flex-basis: calc(100% + 20px); margin-inline: -10px; background: #102d3c; padding-block: 5px; }
+  .staff .compact .stat { flex: 1; text-align: center; padding: 0 4px; font-size: 13px; }
+  .staff .bar.compact .practice { padding: 3px 5px; font-size: 10px; }
+  .staff .board-controls.compact { gap: 6px; padding: 3px 8px; }
+  .staff .board-controls.compact > button { padding-inline: 9px; }
+  .staff .compact .wait-quote { padding-left: 10px; }
+  .staff .wait-quote b { font-size: 14px; white-space: nowrap; }
+}
+@media (max-width: 374px) {
+  .staff .bar.compact { gap: 0 5px; padding-inline: 6px; }
+  .staff .compact .stats { flex-basis: calc(100% + 12px); margin-inline: -6px; }
+  .staff .compact .stat, .staff .compact .wait-quote { font-size: 12px; }
+  .staff .compact .stat b, .staff .compact .brand, .staff .compact .clock { font-size: 16px; }
+  .staff .board-controls.compact { padding-inline: 4px; gap: 4px; }
+  .staff .board-controls.compact > button { padding-inline: 5px; font-size: 13px; }
+  .staff .compact .wait-quote { padding-left: 6px; }
+  .staff .wait-quote b { font-size: 13px; }
+}
+@media screen {
+  .staff.short-screen:has(.entry input:focus) .bar.compact .stats,
+  .staff.short-screen:has(.entry input:focus) .board-controls.compact { display: none; }
 }
 @media print {
-  .staff:has(.paper-orders) { display: block; height: auto; overflow: visible; color: black; background: white; }
+  .staff:has(.paper-orders) { position: static; display: block; height: auto; overflow: visible; color: black; background: white; }
   .staff:has(.paper-orders) > :not(.paper-orders) { display: none !important; }
   .staff .paper-orders { display: block; font: 12pt/1.4 Arial, sans-serif; }
   .staff .paper-orders article { break-inside: avoid; border-bottom: 1px solid; padding: 6pt 0; }

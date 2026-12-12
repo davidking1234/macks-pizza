@@ -288,7 +288,7 @@ export default function Practice() {
               <>
                 <h3>See it as someone else</h3>
                 <p>
-                  The box at the top right with your name lets you see these screens as {realRole === "admin" ? "a manager or an employee" : "an employee"}, to check what
+                  Use <b>View as</b> (under <b>Menu</b> on smaller screens) to see these screens as {realRole === "admin" ? "a manager or an employee" : "an employee"}, to check what
                   each role can and cannot do. Choose your own role there to come back.
                 </p>
               </>

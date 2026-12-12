@@ -118,14 +118,16 @@ export default function QuickEntry({ day, entries, stale, refresh }: Props) {
         </select>
         <input ref={input} type="text" value={text} maxLength={2000} readOnly={adding || uncertain}
           onChange={event => change(event.target.value)} aria-label="Type an order in shorthand"
-          placeholder="P ½ pep Jones" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+          enterKeyHint="done" placeholder="P ½ pep Jones" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         <button type="submit" disabled={disabled} className={confirming ? `over-limit ${styles.confirm}` : undefined}>
           {adding ? "Adding…" : uncertain ? "Retry" : confirming ? "Add over limit" : override && !invalid ? "Review" : "Add"}
         </button>
       </div>
       <div className={`preview ${styles.preview}`} aria-live="polite">
         <div className={styles.details} ref={preview} role="region" aria-label="Order preview" tabIndex={0}>
-          {wrongDay ? (
+          {stale ? (
+            <strong className={styles.warn}>Waiting for the board. Keep this draft and check the connection before adding.</strong>
+          ) : wrongDay ? (
             <strong className={styles.warn}>This order is for {formatDayShort(draftDay)}. Return to that day{uncertain ? " to check the save." : " or move this draft."}</strong>
           ) : text.trim() ? (
             <>
@@ -166,7 +168,7 @@ export default function QuickEntry({ day, entries, stale, refresh }: Props) {
             </div>
           )}
         </div>
-        {wrongDay ? !uncertain && !adding && (
+        {wrongDay ? !stale && !uncertain && !adding && (
           <button type="button" onClick={() => { change(text); setDraftDay(day.date); }}>Use {formatDayShort(day.date)}</button>
         ) : text.trim() && suggestTime && (
           <button type="button" disabled={adding} onClick={() => {

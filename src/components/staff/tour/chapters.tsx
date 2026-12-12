@@ -497,7 +497,7 @@ export const chapters: Chapter[] = [
         setup: needRivera,
         body: (
           <p>
-            <Who /> is on the phone again. Tap <b>Edit order</b> on their order (it&apos;s on the bottom line).
+            <Who /> is on the phone again. Tap <b>Open order</b> on their order (it&apos;s on the bottom line).
           </p>
         ),
         done: riveraOpen,
@@ -653,7 +653,7 @@ export const chapters: Chapter[] = [
         body: (
           <>
             <p>
-              <Who /> comes in and pays at the register. Tap <b>Edit order</b> on their order, then tap <b>Mark paid</b>. The amount on the board changes
+              <Who /> comes in and pays at the register. Tap <b>Open order</b> on their order, then tap <b>Mark paid</b>. The amount on the board changes
               to PAID.
             </p>
             <p>Online orders are already paid by card, so this is only for phone, table and counter orders.</p>
