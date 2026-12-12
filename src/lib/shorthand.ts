@@ -111,6 +111,7 @@ const simpleHeads: Record<string, string> = {
   juices: "juice",
   birch: "birch-beer",
   fountain: "fountain",
+  fountains: "fountain",
   soda: "fountain",
   sodas: "fountain",
 };
@@ -305,10 +306,12 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
     const first = word[0].toLowerCase();
     pieOptions.push(first === "r" ? "Extra ricotta" : first === "g" ? "Extra garlic" : "Extra seasoning");
   });
-  take(/\bgluten[-\s]+free(?:\s+pie)?\b/i, () => "gf");
-  take(/\bmy\s+pie\b/i, () => "mp");
-  take(/\blarge(?:\s+pie)?\b/i, () => "p");
-  take(/\bwhite\s+pie\b/i, () => "p white");
+  take(/\b(?:gluten[-\s]+free|gf)(?:\s+(?:pies?|pizzas?))?\b/i, () => "gf");
+  take(/\bmy\s+pies?\b/i, () => "mp");
+  take(/\blarge(?:\s+(?:pies?|pizzas?))?\b/i, () => "p");
+  take(/\bwhite\s+(?:pies?|pizzas?)\b/i, () => "white");
+  take(/\b(?:plain|traditional|red)\s+(?:pies?|pizzas?)\b/i, () => "plain");
+  take(/\b(?:pies|pizzas)\b/i, () => "p");
   take(/\bgreen\s+peppers?\b/i, () => "gp");
   take(/\bblack\s+olives?\b/i, () => "bo");
   take(/\b(?:red\s+roasted|roasted\s+red)\s+peppers?\b/i, () => "rrp");
@@ -320,7 +323,7 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
   take(/\bdouble\s*cut\b/i, () => "dc");
   take(/\b(?:not|no)\s*cut\b/i, () => "nc");
   take(/\b(?:2|two)\s*-?\s*lit(?:er|re)s?\b/i, () => "twoliter");
-  take(/\bbirch\s*beer\b/i, () => "birch");
+  take(/\bbirch\s*beers?\b/i, () => "birch");
   take(/\b1\/2\s+no\s+([a-z]+)\b/i, ([, word]) => {
     if (!toppingName(word.toLowerCase())) order.problems.push("Check which topping to leave off half.");
     else pieNotes.push("½ no " + word.toLowerCase());
@@ -425,11 +428,18 @@ function parseLine(raw: string, order: OrderLevel): ParsedLine {
     }
     if (word === "1/2") {
       if (portion === "right") order.problems.push("Use only two halves per pie. Separate pies with /.");
-      if (!next || !(toppingName(next) || Object.hasOwn(specialtyCodes, next) || whiteWords.has(next))) {
+      if (!next || !(toppingName(next) || Object.hasOwn(specialtyCodes, next) || whiteWords.has(next) || next === "plain")) {
         order.problems.push("Add a topping or pie style after each half.");
       }
       pie();
       portion = portion === "whole" ? "left" : "right";
+      return;
+    }
+    if (item?.type === "pie" && (word === "plain" || word === "pl")) {
+      if (portion !== "whole") halfStyle(item, { base: "red" });
+      else if (item.toppings.length || item.specialty || item.base === "white") {
+        order.problems.push("Use / before a separate plain pie.");
+      }
       return;
     }
     if (Object.hasOwn(pieHeads, word)) {
@@ -659,7 +669,7 @@ function pieShorthand(pie: PieItem): string {
       (style) => style?.base === "white" || specialtyPies.find((entry) => entry.id === style?.specialty)?.base === "white",
     );
   if (!anyWhite && pie.garlic === false) words.push("no g");
-  if (!anyWhite && pie.seasoning === false) words.push("no s");
+  if (!anyWhite && pie.seasoning !== undefined) words.push(pie.seasoning ? "s" : "no s");
   if (anyWhite) words.push(`${pie.garlic === false ? "n" : "y"}${pie.seasoning === false ? "n" : "y"}`);
 
   words.push(...pie.options.map((option) => codeForOption[option] ?? option.toLowerCase()));

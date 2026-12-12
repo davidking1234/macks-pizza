@@ -227,6 +227,15 @@ describe("taking a call", () => {
     expect(parseOrder("P 6 am")).toMatchObject({ time: at(6, 0), problems: [] });
   });
 
+  it("avoids duplicating a pie when staff say the style or size in full", () => {
+    const order = parseOrder("P plain / Mp white pie / Gluten free pizza / 2 large pies / 2 birch beers / 2 fountains");
+    expect(order.items.map(toShorthand)).toEqual(["P", "Mp white yy", "Gf", "2 P", "2 Birch beers", "2 Fountains"]);
+    expect(order).toMatchObject({ problems: [], name: undefined, price: { amount: 12600 } });
+    expect(parseOrder("P half pep half plain").price.amount).toBe(3100);
+    expect(parseOrder("P s").items.map(toShorthand)).toEqual(["P s"]);
+    expect(parseOrder("P pep plain").problems.length).toBeGreaterThan(0);
+  });
+
   it("keeps requests legible without making them names, times or extra pies", () => {
     const order = parseOrder("Gluten-free pie half pep half sge no cheese well done / My Pie ws no mush / P ww half no sge (cut in 10) Booth");
     expect(order.items.map(toShorthand)).toEqual(["Gf ½ pep ½ sge wd no chz", "Mp ws no mush yy", "P ww cut in 10 ½ no sge"]);
