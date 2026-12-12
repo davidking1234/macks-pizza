@@ -39,7 +39,7 @@ export default function SliceBuilder({ initial, editing, soldOut, onSave, onCanc
           if (!blocked) onSave({ ...slice, notes: cleanNotes([note]) });
         }}
       >
-        <Button look="quiet" className="-ml-3 px-3" onClick={onCancel}>
+        <Button look="quiet" className="-ml-3" onClick={onCancel}>
           <span aria-hidden>&larr;</span> Back
         </Button>
         <PageTitle>{editing ? "Change your slice" : "Slice"}</PageTitle>

@@ -34,18 +34,17 @@ const notes = [
 
 export default function HomeBakePies() {
   return (
-    <div className="mx-auto max-w-3xl px-6 py-16">
-      <h1 className="text-4xl font-bold sm:text-5xl">Home Bake My Pies</h1>
+    <div className="mx-auto max-w-3xl px-5 py-10 text-pretty sm:px-6 sm:py-16">
+      <h1 className="text-3xl font-bold text-balance sm:text-5xl">Home Bake My Pies</h1>
       <p className="mt-4 text-xl">
-        Heating instructions for vacuum packed My Pies. Choose one of the four
-        ways to bake your pizza.
+        Choose one of these four ways to heat your vacuum-packed My Pie.
       </p>
       <ul className="mt-8 grid gap-4 sm:grid-cols-2">
         {methods.map((m) => (
-          <li key={m.name} className="rounded-lg bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-bold text-navy">{m.name}</h2>
-            <p className="mt-2">{m.steps}</p>
-            <p className="mt-2 font-bold">{m.time}</p>
+          <li key={m.name} className="flex flex-col rounded-lg bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="text-xl font-bold text-balance text-navy">{m.name}</h2>
+            <p className="mt-2 mb-3">{m.steps}</p>
+            <p className="mt-auto font-bold">{m.time}</p>
           </li>
         ))}
       </ul>
@@ -57,7 +56,7 @@ export default function HomeBakePies() {
         sizes="(min-width: 768px) 720px, 100vw"
         className="mt-10 aspect-[16/9] w-full rounded-lg object-cover"
       />
-      <h2 className="mt-12 text-2xl font-bold">Good to know</h2>
+      <h2 className="mt-8 text-2xl font-bold sm:mt-12">Good to know</h2>
       <ul className="mt-4 list-disc space-y-2 pl-6">
         {notes.map((n) => (
           <li key={n}>{n}</li>

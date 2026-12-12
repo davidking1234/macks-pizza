@@ -13,16 +13,11 @@ export default async function Home() {
           src="/photos/tossing-dough-vintage.jpg"
           alt="A Mack family pizza maker tossing dough in the original shop"
           fill
-          priority
+          preload
           sizes="100vw"
-          className="object-cover opacity-40"
+          className="object-cover opacity-30"
         />
         <div className="relative max-w-3xl">
-          {season.closed && season.banner && (
-            <p className="mb-3 text-sm tracking-widest text-balance wrap-anywhere uppercase">
-              {season.banner}
-            </p>
-          )}
           <h1 className="text-3xl font-bold text-balance sm:text-5xl md:text-6xl">{site.name}</h1>
           <p className="mt-4 text-xl text-balance">{site.tagline}</p>
           <div className="mx-auto mt-6 flex max-w-xs flex-col justify-center gap-3 sm:mt-8 sm:max-w-none sm:flex-row sm:flex-wrap sm:gap-4">
@@ -52,20 +47,15 @@ export default async function Home() {
 
       {season.closed && (season.headline || season.note) && (
         <section className="border-y border-navy/15 bg-sand px-6 py-12 text-center text-balance wrap-anywhere text-navy">
-          <h2 className="text-2xl font-bold sm:text-3xl">{season.headline}</h2>
-          <p className="mt-3 text-2xl italic">{season.note}</p>
+          {season.headline && <h2 className="text-2xl font-bold sm:text-3xl">{season.headline}</h2>}
+          {season.note && <p className="text-xl italic not-first:mt-3 sm:text-2xl">{season.note}</p>}
         </section>
       )}
 
       <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-16">
-        <h2 className="text-center text-4xl font-bold">Find Us</h2>
-        <div className="mt-8 grid overflow-hidden rounded-lg bg-white shadow-sm md:grid-cols-2">
-          <MapFrame
-            src={site.address.mapEmbedUrl}
-            title="Map showing Mack's Pizza at 83rd and 3rd Avenue"
-            className="h-72 w-full border-0 md:h-full md:min-h-96"
-          />
-          <div className="space-y-6 p-5 sm:p-8">
+        <h2 className="text-center text-3xl font-bold sm:text-4xl">Find Us</h2>
+        <div className="mt-6 grid overflow-hidden rounded-lg bg-white shadow-sm sm:mt-8 md:grid-cols-2">
+          <div className="@container space-y-6 p-5 sm:p-8">
             <div>
               <h3 className="text-sm font-bold uppercase tracking-widest text-navy">
                 Address
@@ -92,13 +82,13 @@ export default async function Home() {
                 Hours
               </h3>
               {season.closed ? (
-                <p className="mt-2">{season.headline || season.banner}</p>
+                <p className="mt-2 wrap-anywhere">{season.headline || season.banner || "Closed for the season"}</p>
               ) : (
-                <dl className="mt-2">
+                <dl className="mt-2 divide-y divide-navy/15 leading-snug">
                   {hours.map((line) => (
-                    <div key={line.days} className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                    <div key={line.days} className="flex flex-col gap-x-3 py-2 first:pt-0 last:pb-0 @min-[22rem]:flex-row @min-[22rem]:justify-between">
                       <dt className="font-bold">{line.days}</dt>
-                      <dd>{line.hours}</dd>
+                      <dd className="shrink-0 tabular-nums">{line.hours}</dd>
                     </div>
                   ))}
                 </dl>
@@ -106,17 +96,22 @@ export default async function Home() {
             </div>
             <a
               href={site.address.mapUrl}
-              className="inline-block rounded-md bg-navy px-6 py-2 text-white hover:bg-navy/85"
+              className="block rounded-md bg-navy px-6 py-2 text-center text-white hover:bg-navy/85 sm:inline-block"
             >
               Get Directions
             </a>
           </div>
+          <MapFrame
+            src={site.address.mapEmbedUrl}
+            title="Map showing Mack's Pizza at 83rd and 3rd Avenue"
+            className="h-60 w-full border-0 md:order-first md:h-full md:min-h-96"
+          />
         </div>
       </section>
 
-      <section className="mx-auto max-w-3xl px-6 pb-20">
-        <h2 className="text-center text-4xl font-bold">The Mack&rsquo;s Legend</h2>
-        <div className="mt-8 space-y-6">
+      <section className="mx-auto max-w-3xl px-5 pb-12 sm:px-6 sm:pb-20">
+        <h2 className="text-center text-3xl font-bold text-balance sm:text-4xl">The Mack&rsquo;s Legend</h2>
+        <div className="mt-6 space-y-6 text-pretty sm:mt-8">
           <p>
             Pizza for the Mack family is a way of life. When our grandfather,
             Anthony Mackrone, &ldquo;Tony Mack&rdquo;, took his Trenton, New

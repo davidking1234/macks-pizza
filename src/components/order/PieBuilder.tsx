@@ -153,7 +153,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
           save();
         }}
       >
-        <Button look="quiet" className="-ml-3 px-3" onClick={onCancel}>
+        <Button look="quiet" className="-ml-3" onClick={onCancel}>
           <span aria-hidden>&larr;</span> Back
         </Button>
         <PageTitle>{editing ? "Change your pie" : "Build your pie"}</PageTitle>
@@ -177,7 +177,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
                       <span className="block font-bold">{size.name}</span>
                       <span className="block text-base opacity-85">{gone.has(size.id) ? "Sold out today" : size.detail}</span>
                     </span>
-                    <Money cents={priceItem({ ...pie, size: size.id, quantity: 1 }).amount} className="text-lg font-bold" />
+                    <Money cents={priceItem({ ...pie, size: size.id, quantity: 1 }).amount} className="text-lg font-bold sm:mt-auto" />
                   </Choice>
                 ))}
               </div>
@@ -230,7 +230,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
                   <p className="mt-2 text-lg font-bold leading-tight">{styleName(whole)}</p>
                   <p className="mt-1 text-base leading-snug text-charcoal/80">{styleChoices.find((entry) => entry.id === whole)?.detail}</p>
                 </div>
-                <Button look="secondary" className="min-h-11 shrink-0" onClick={() => setChoosingKind(true)} aria-label="Change the kind of pie, or make it two different halves">
+                <Button look="secondary" compact className="shrink-0" onClick={() => setChoosingKind(true)} aria-label="Change the kind of pie, or make it two different halves">
                   Change
                 </Button>
               </div>
@@ -295,7 +295,7 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
                             name={`portion-${name}`}
                             checked={portion === entry.id}
                             onChange={() => setPie(setTopping(pie, name, entry.id))}
-                            className="min-h-11 min-w-0 flex-1 justify-center px-1 text-center text-base leading-tight sm:px-3 sm:whitespace-nowrap"
+                            className="flex-1 justify-center text-center text-base max-sm:px-1 sm:whitespace-nowrap"
                           >
                             {entry.label}
                           </Choice>
@@ -360,7 +360,12 @@ export default function PieBuilder({ initial, editing, soldOut, room, onSave, on
               onChange={setNote}
               maxLength={NOTE_LENGTH}
               autoComplete="off"
-              hint={`Up to ${NOTE_LENGTH} characters. For quarter toppings please call ${site.phone.display}.`}
+              hint={
+                <>
+                  Up to {NOTE_LENGTH} characters. For toppings by the quarter, call{" "}
+                  <a href={site.phone.href} className="whitespace-nowrap underline">{site.phone.display}</a>.
+                </>
+              }
               problem={noteIssue}
             />
           </Panel>

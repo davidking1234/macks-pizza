@@ -25,7 +25,7 @@ export default function SiteNav({ accounts }: { accounts: boolean }) {
     <ul className="grid lg:flex lg:flex-wrap lg:justify-center lg:gap-x-5">
       {links.map(link => (
         <li key={link.href}>
-          <Link href={link.href} className="flex min-h-11 items-center px-3 hover:underline lg:px-0"
+          <Link href={link.href} className="flex min-h-11 items-center rounded-md px-3 underline-offset-4 hover:bg-white/10 focus-visible:bg-white/10 lg:px-0 lg:hover:bg-transparent lg:hover:underline"
             onClick={() => { if (menu.current) menu.current.open = false; }}>
             {link.label}
           </Link>
@@ -42,13 +42,13 @@ export default function SiteNav({ accounts }: { accounts: boolean }) {
     }}>
       <div className="hidden lg:block">{list}</div>
       <details className="group lg:hidden" ref={menu}>
-        <summary aria-label="Site navigation" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-md hover:bg-white/10 [&::-webkit-details-marker]:hidden">
+        <summary aria-label="Site navigation" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-md group-open:bg-white/10 hover:bg-white/10 [&::-webkit-details-marker]:hidden">
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
             <path d="M2 5h20M2 12h20M2 19h20" className="group-open:hidden" />
             <path d="M4 4l16 16M4 20L20 4" className="hidden group-open:block" />
           </svg>
         </summary>
-        <div className="absolute top-full right-2 z-30 max-h-[80dvh] w-56 overflow-auto rounded-b-lg bg-charcoal px-2 pb-3 shadow-lg">
+        <div className="absolute top-full right-2 z-30 max-h-[75dvh] w-56 overflow-auto rounded-b-lg border-t border-white/20 bg-charcoal p-2 shadow-lg">
           {list}
         </div>
       </details>

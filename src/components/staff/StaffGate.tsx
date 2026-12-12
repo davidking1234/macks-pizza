@@ -241,8 +241,7 @@ function SignIn({ practice, onDone }: { practice: boolean; onDone: () => void })
         </h1>
         {practice ? (
           <p className="practice-hint">
-            This is the practice site, and everything on it is pretend. The practice username (<b>{PRACTICE_LOGIN.username}</b>) and password (
-            <b>{PRACTICE_LOGIN.password}</b>) are already filled in. Just press <b>Sign in</b>.
+            The practice username and password are already filled in. Tap <b>Sign in</b> to try the board with pretend orders.
           </p>
         ) : (
           <p className="help muted">Sign in to see the order board.</p>
@@ -334,11 +333,11 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
     {
       way: "tour",
       title: begun ? "Start the tour over" : tour.finished.length > 0 ? "Take the tour again" : "Take the tour",
-      about: "About 15 minutes. It shows you each button on a pretend Friday night, and can press it for you.",
+      about: "Learn the controls step by step in about 15 minutes.",
       busy: "Setting up a pretend Friday night…",
     },
-    { way: "friday", title: "Start a busy Friday night", about: "No tour. Pretend orders keep arriving by themselves, and you're the kitchen.", busy: "Starting a busy Friday…" },
-    { way: "board", title: "Go straight to the board", about: "No tour. Look around on your own.", busy: "" },
+    { way: "friday", title: "Start a busy Friday night", about: "Run the kitchen as new orders come in.", busy: "Starting a busy Friday…" },
+    { way: "board", title: "Go straight to the board", about: "Explore at your own pace.", busy: "" },
   ];
 
   async function go(event: FormEvent) {
@@ -367,8 +366,7 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
       <div className="tour-welcome card" role="dialog" aria-modal="true" aria-label="Welcome" ref={box}>
         <h1>Welcome{name === PRACTICE_LOGIN.name ? "" : `, ${first}`}</h1>
         <p>
-          This is a practice copy of Mack&apos;s ordering system. Every order on it is made up and no real money moves, so you can&apos;t break
-          anything.
+          You’re in practice mode. All orders are pretend and no money changes hands.
         </p>
         <form onSubmit={go}>
           <fieldset className="choices" disabled={busy}>
@@ -393,7 +391,7 @@ function Welcome({ name, onDone }: { name: string; onDone: () => void }) {
               {busy ? ways.find((one) => one.way === way)?.busy || "Continue" : "Continue"}
             </button>
             <span className="help">
-              The tour, and single chapters, are under <b>Tour</b>. On smaller screens, open <b>Menu</b> first.
+              Find <b>Tour</b> anytime under <b>Menu</b> or in the top row.
             </span>
           </div>
         </form>

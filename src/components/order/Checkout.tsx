@@ -246,7 +246,7 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
           void place();
         }}
       >
-        <Button look="quiet" className="-ml-3 px-3" disabled={sending} onClick={onBack}>
+        <Button look="quiet" className="-ml-3" disabled={sending} onClick={onBack}>
           <span aria-hidden>&larr;</span> Back to the menu
         </Button>
         <PageTitle>Checkout</PageTitle>
@@ -259,7 +259,7 @@ export default function Checkout({ where, shop, lines, form, onForm, onLines, on
             <div className="mt-3">
               <CartLines lines={lines} mode={mode} soldOut={shop.soldOut} maxPies={shop.maxPies} onChange={onLines} onEdit={onEdit} />
             </div>
-            <Button look="secondary" className="mt-3 min-h-11 text-base" onClick={onBack}>
+            <Button look="secondary" compact className="mt-3 max-sm:w-full" onClick={onBack}>
               Add something else
             </Button>
           </Panel>

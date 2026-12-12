@@ -58,11 +58,11 @@ export default function CartLines({ lines, mode, soldOut, maxPies, onChange, onE
                 <Stepper value={item.quantity} max={Math.min(room, 20)} onChange={(quantity) => onChange(setLineQuantity(lines, line.id, quantity))} label={title} />
                 <div className="flex gap-1">
                   {item.type !== "simple" && (
-                    <Button look="quiet" className="min-h-11 px-3 text-base" onClick={() => onEdit(line)} aria-label={`Change ${title}`}>
+                    <Button look="quiet" compact onClick={() => onEdit(line)} aria-label={`Change ${title}`}>
                       Change
                     </Button>
                   )}
-                  <Button look="quiet" className="min-h-11 px-3 text-base" onClick={() => onChange(removeLine(lines, line.id))} aria-label={`Remove ${title}`}>
+                  <Button look="quiet" compact onClick={() => onChange(removeLine(lines, line.id))} aria-label={`Remove ${title}`}>
                     Remove
                   </Button>
                 </div>

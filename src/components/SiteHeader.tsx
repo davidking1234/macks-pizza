@@ -26,7 +26,7 @@ export default async function SiteHeader() {
               alt={site.name}
               width={150}
               height={76}
-              priority
+              preload
               className="h-auto w-[72px] min-[360px]:w-24 sm:w-[136px]"
             />
           </Link>
@@ -42,10 +42,10 @@ export default async function SiteHeader() {
               className={
                 status.onlineOrdering
                   ? "rounded-md border border-white/70 inline-flex min-h-11 items-center px-2 py-2 min-[360px]:px-3 text-white hover:bg-white/10 sm:px-4"
-                  : "rounded-md bg-white px-4 py-2.5 text-charcoal hover:bg-sand"
+                  : "inline-flex min-h-11 items-center rounded-md bg-white px-4 py-2.5 text-charcoal hover:bg-sand"
               }
             >
-              Call<span className="hidden xl:inline xl:ml-1"> {site.phone.display}</span>
+              Call<span className="ml-1 hidden sm:max-lg:inline xl:inline"> {site.phone.display}</span>
             </a>
           </div>
         </div>

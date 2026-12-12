@@ -102,3 +102,36 @@ test("an accidental close keeps the ticket edit and the opener regains focus", a
   await expect(editor).toBeHidden();
   await expect(opener).toBeFocused();
 });
+
+test("the order type and role have room for their longest label and an inset arrow", async ({ page }) => {
+  const type = page.getByLabel("Order type", { exact: true });
+  const role = page.getByLabel("View as", { exact: true });
+  const input = page.getByLabel("Type an order in shorthand");
+  for (const width of [320, 390, 1366]) {
+    await page.setViewportSize({ width, height: 730 });
+    await input.fill("");
+    await type.selectOption("walkIn");
+    await input.fill("P b1");
+    await expect(type).toHaveValue("dineIn");
+    if (width < 1121) await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await expect(role).toBeVisible();
+    for (const picker of [type, role]) {
+      const metrics = await picker.evaluate((el: HTMLSelectElement) => {
+        const style = getComputedStyle(el);
+        const canvas = document.createElement("canvas").getContext("2d")!;
+        canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const longest = Math.max(...Array.from(el.options, option => canvas.measureText(option.text).width));
+        return {
+          space: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          longest,
+          arrow: style.backgroundImage,
+          position: style.backgroundPosition,
+        };
+      });
+      expect(metrics.arrow).toContain("svg");
+      expect(metrics.position).toContain("8px");
+      expect(metrics.space).toBeGreaterThanOrEqual(Math.floor(metrics.longest));
+    }
+    if (width < 1121) await page.keyboard.press("Escape");
+  }
+});

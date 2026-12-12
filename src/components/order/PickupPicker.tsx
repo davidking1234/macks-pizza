@@ -55,7 +55,7 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
               checked={entry.date === day.date}
               disabled={entry.blocks.length === 0}
               onChange={() => onChange(entry.date, undefined)}
-              className="min-w-0 flex-col items-start justify-center gap-0 px-2 leading-tight"
+              className="flex-col items-start justify-center max-sm:px-2"
             >
               <span className="font-bold">{index === 0 ? "Today" : index === 1 ? "Tomorrow" : formatWeekday(entry.date)}</span>
               <span className="text-base opacity-85">{entry.reason ? reasons[entry.reason] : index < 2 ? formatDate(entry.date) : formatMonthDay(entry.date)}</span>
@@ -68,7 +68,7 @@ export default function PickupPicker({ times, date, block, onChange }: Props) {
         className="mt-4 min-h-12 w-full cursor-pointer rounded-md border border-navy bg-sand px-3 py-2 font-bold text-balance text-navy hover:bg-cream"
         onClick={() => onChange(day.date, firstBlock)}
       >
-        First available · <span className="whitespace-nowrap">{pickupWindowLabel(firstBlock, day)}</span>
+        First available <span className="block whitespace-nowrap sm:inline">{pickupWindowLabel(firstBlock, day)}</span>
       </button>
       <SelectField
         className="mt-4"

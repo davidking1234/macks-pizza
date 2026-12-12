@@ -17,17 +17,17 @@ const photos = [
 
 export default function Gallery() {
   return (
-    <div className="mx-auto max-w-5xl px-6 py-16">
+    <div className="mx-auto max-w-5xl px-5 py-10 sm:px-6 sm:py-16">
       <h1 className="text-center text-4xl font-bold sm:text-5xl">Gallery</h1>
-      <p className="mx-auto mt-4 max-w-2xl text-center text-xl">
+      <p className="mx-auto mt-4 max-w-2xl text-center text-xl text-balance">
         Seven decades of the Mack family and their pizza, from the Wildwood boardwalk to Stone Harbor.
       </p>
-      <ul className="mt-10 grid gap-6 sm:grid-cols-2">
+      <ul className="mt-7 grid gap-6 sm:mt-10 sm:flex sm:flex-wrap sm:justify-center">
         {photos.map((photo) => (
-          <li key={photo.src} className="overflow-hidden rounded-lg bg-white shadow-sm">
+          <li key={photo.src} className="overflow-hidden rounded-lg bg-white shadow-sm sm:w-[calc(50%-0.75rem)]">
             <figure>
-              <Image src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} sizes="(min-width: 640px) 50vw, 100vw" className="aspect-[4/3] w-full object-cover" />
-              <figcaption className="px-5 py-3 italic">{photo.caption}</figcaption>
+              <Image src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} sizes="(min-width: 1024px) 476px, (min-width: 640px) 50vw, 100vw" className="aspect-[4/3] w-full bg-sand object-cover" />
+              <figcaption className="px-5 py-3 leading-snug text-pretty italic">{photo.caption}</figcaption>
             </figure>
           </li>
         ))}

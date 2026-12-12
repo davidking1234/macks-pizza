@@ -184,15 +184,19 @@ function OrderReceipt({ code, token: key }: { code: string; token: string }) {
         ) : order.kind === "dineIn" ? (
           <>
             <Eyebrow>Your table</Eyebrow>
-            <p className="mt-3 font-heading text-6xl font-bold leading-none text-navy">{tableName(order.table)}</p>
-            <p className="mt-3 text-xl">We will bring your order to you. It should be ready around {formatClock(order.time)}.</p>
+            <p className="mt-3 font-heading text-4xl font-bold text-balance text-navy sm:text-6xl">{tableName(order.table)}</p>
           </>
         ) : (
           <>
             <Eyebrow>Order for</Eyebrow>
-            <p className="mt-3 font-heading text-5xl font-bold leading-tight text-navy [overflow-wrap:anywhere]">{order.name}</p>
-            <p className="mt-3 text-xl">Pick up at the counter. It should be ready around {formatClock(order.time)}.</p>
+            <p className="mt-3 font-heading text-4xl font-bold leading-tight text-balance text-navy sm:text-5xl">{order.name}</p>
           </>
+        )}
+        {!pickup && !cancelled && (
+          <p className="mt-3 text-xl text-pretty">
+            {order.kind === "dineIn" ? "We will bring your order to you." : "Pick up at the counter."} It should be ready around{" "}
+            <span className="whitespace-nowrap">{formatClock(order.time)}</span>.
+          </p>
         )}
         <p className="mt-3 text-base text-charcoal/75">
           Order {order.code}
@@ -297,7 +301,7 @@ function OrderReceipt({ code, token: key }: { code: string; token: string }) {
                     {cancelProblem}
                   </Notice>
                 )}
-                <div className="mt-4 flex flex-wrap gap-3">
+                <div className="mt-4 grid gap-3 sm:flex sm:flex-wrap">
                   <Button look="danger" disabled={cancelling} onClick={() => void cancel()}>
                     {cancelling ? "Canceling…" : "Yes, cancel my order"}
                   </Button>
@@ -328,7 +332,7 @@ function OrderReceipt({ code, token: key }: { code: string; token: string }) {
         </div>
       )}
 
-      <p className="mt-8 flex flex-wrap gap-3">
+      <p className="mt-8 grid gap-3 sm:flex sm:flex-wrap">
         <LinkButton href={order.kind === "pickup" ? "/order" : order.kind === "walkIn" ? "/counter" : `/t/${order.table ?? ""}`} look="secondary">
           {pickup ? "Start another order" : "Order something else"}
         </LinkButton>

@@ -111,13 +111,13 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
   function adder(itemId: string, name: string, detail?: string) {
     const line = lineFor(itemId, detail);
     return (
-      <div className="flex min-w-32 justify-end">
+      <div className="flex w-33 shrink-0 justify-end">
         {line && gone.has(itemId) ? (
-          <Button look="quiet" onClick={() => onChange(setLineQuantity(lines, line.id, 0))}>Sold out · Remove</Button>
+          <Button look="quiet" compact onClick={() => onChange(setLineQuantity(lines, line.id, 0))}>Sold out · Remove</Button>
         ) : line ? (
           <Stepper value={line.item.quantity} min={0} onChange={(quantity) => onChange(setLineQuantity(lines, line.id, quantity))} label={name} />
         ) : (
-          <Button look="secondary" className="min-h-11" disabled={gone.has(itemId)} onClick={() => add(itemId, detail)} aria-label={`Add ${name}`}>
+          <Button look="secondary" compact className="min-w-20" disabled={gone.has(itemId)} onClick={() => add(itemId, detail)} aria-label={`Add ${name}`}>
             {gone.has(itemId) ? "Sold out" : "Add"}
           </Button>
         )}
@@ -145,10 +145,12 @@ export default function OrderMenu({ mode, soldOut, lines, piesFull, maxPies, onC
               </ul>
             </li>
           ) : (
-            <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-3">
-              <div className="min-w-0 flex-[1_1_9rem]">
-                <h3 className="text-lg font-bold leading-tight">{item.name}</h3>
-                {item.description && <p className="mt-1 text-base leading-snug text-charcoal/80">{item.description}</p>}
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3">
+              <div className={`min-w-0 flex-1 ${item.description ? "max-sm:contents" : ""}`}>
+                <div className="w-full">
+                  <h3 className="text-lg font-bold leading-tight">{item.name}</h3>
+                  {item.description && <p className="mt-1 text-base leading-snug text-pretty text-charcoal/80">{item.description}</p>}
+                </div>
                 <Money cents={item.price} className="mt-1 block font-bold" />
               </div>
               {adder(item.id, item.name)}
