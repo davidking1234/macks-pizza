@@ -21,7 +21,7 @@ const MAX_ATTEMPTS = 3;
  * new password. Once the email has gone out (or never will), the stored copy
  * keeps the words and loses the key.
  */
-const HIDE_LINKS = String.raw`([?&](k|reset)=)[A-Za-z0-9_-]+`;
+const HIDE_LINKS = String.raw`([?#&](k|reset)=)[A-Za-z0-9_-]+`;
 const HIDDEN = String.raw`\1(hidden)`;
 
 /** Hides the keys in emails that are no longer waiting to be sent: given up on, or more than a day old. */

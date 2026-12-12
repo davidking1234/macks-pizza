@@ -114,13 +114,13 @@ describe("sending emails", () => {
 
   it("keeps the words of a sent email and forgets the key in its link", async () => {
     const sent = service();
-    const body = "Cancel here: https://example.com/order/ABC123?k=secretKey_123-xyz\nNew password: https://example.com/account?reset=resetKey456";
+    const body = "Cancel here: https://example.com/order/ABC123#k=secretKey_123-xyz\nNew password: https://example.com/account?reset=resetKey456";
     await saveEmail(sql, { ...email, body });
     await sendWaitingEmails(sql);
     // The customer got the working links.
     expect(sent[0].body.text).toBe(body);
     const [row] = await sql`select body_text from emails`;
-    expect(row.body_text).toBe("Cancel here: https://example.com/order/ABC123?k=(hidden)\nNew password: https://example.com/account?reset=(hidden)");
+    expect(row.body_text).toBe("Cancel here: https://example.com/order/ABC123#k=(hidden)\nNew password: https://example.com/account?reset=(hidden)");
   });
 
   it("keeps the link while an email is still waiting, and forgets it once it is a day old", async () => {
