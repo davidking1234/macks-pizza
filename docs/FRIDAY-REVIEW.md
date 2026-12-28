@@ -28,6 +28,15 @@ For a repeatable follow-up I set the same clock on a separate rehearsal with 24 
 
 The final `npm run check` passed lint, type checking, 249 tests in 18 files and a production build. The 71 Chromium checks ran in three groups against the production build and a disposable Postgres database. All 35 staff, rush and shift tests, 30 customer and public-site tests, and six hands-on tour tests passed. The full browser run was split to keep the two-core development machine responsive. These are functional tests. The streamed preview, shared CPU and local database cannot measure the latency of restaurant devices on the hosted system.
 
+## Simulated full Friday · December 14, 2026
+
+Agents played customers, phones, kitchen and manager for a whole pretend Friday, using 20 pies per block and 5 to 6 minute bakes. This is what they reported. The scripts and result files weren't saved in this repository.
+
+- All 434 accepted orders matched the final board, and all 705 pies went IN and OUT. The busiest block reached 24 pies, eight of them for people in the shop.
+- Lowering the limit from 20 to 18 changed no pickup times in 12 replays. It does move a large order: a five-pie call with 14 pies already booked moved from 6:44 to 6:45.
+- Turning online orders back on after a pause also reopens a block that staff had closed separately. The [shift card](OPERATIONS.md) tells staff to check for this. Fix it before a live shift.
+- Suggested, not approved: a "busy dining room" control on the board that sets the limit to 18 and turns itself off after 30 minutes, and colors that show when a block is over its limit.
+
 ## Engineering and operations assessment
 
 One Next.js app, static shells, local fonts, typed route handlers, pure pricing, a relational order ledger and versioned polling are a sensible fit for a single location. Keep the recognizable family photography, serif menu and navy kitchen board. Keep the day list, side-by-side mode, oven totals and quick entry. Test the current list and columns on physical stations before considering a dedicated oven-only or counter-only layout. A new dashboard would make the main job harder.
